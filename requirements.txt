@@ -1,0 +1,44 @@
+# ═══════════════════════════════════════════════════════════
+# Dépendances Python — MLOps Pipeline RPS BOA
+# ═══════════════════════════════════════════════════════════
+
+# Data
+pandas==2.2.2
+numpy==1.26.4
+openpyxl==3.1.5
+
+# ML
+scikit-learn==1.5.1
+xgboost==2.1.1
+lightgbm==4.5.0
+imbalanced-learn==0.12.3
+shap==0.46.0
+
+# MLflow
+mlflow==2.16.2
+
+# Database
+psycopg2-binary==2.9.9
+sqlalchemy==1.4.49
+
+# S3 / MinIO
+boto3==1.35.19
+
+# Dashboard
+streamlit==1.38.0
+plotly==5.24.1
+kaleido==0.2.1
+
+# Alertes
+jinja2==3.1.4
+
+# ── Utilitaires
+python-dotenv==1.0.1
+joblib==1.4.2
+requests==2.32.3
+fpdf2==2.8.1
+streamlit-option-menu==0.3.13
+anthropic>=0.39.0
+groq>=0.11.0
+httpx>=0.25.0
+tabulate>=0.9.0

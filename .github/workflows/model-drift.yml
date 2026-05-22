@@ -1,0 +1,56 @@
+name: 📊 Détection de Data Drift & Model Drift
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"  # Tous les lundis à 6h00 UTC
+  workflow_dispatch:
+
+jobs:
+  drift-detection:
+    name: 🔍 Détection de Dérive
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Installation des dépendances
+        run: |
+          pip install -r requirements.txt
+          pip install evidently scipy
+
+      - name: Analyse de Data Drift
+        run: |
+          python scripts/monitoring/detect_drift.py --type data
+        continue-on-error: true
+
+      - name: Analyse de Model Drift (performance)
+        run: |
+          python scripts/monitoring/detect_drift.py --type model
+        continue-on-error: true
+
+      - name: Génération du rapport HTML
+        run: |
+          python scripts/monitoring/generate_drift_report.py
+        continue-on-error: true
+
+      - name: Archivage du rapport
+        uses: actions/upload-artifact@v4
+        with:
+          name: drift-report-${{ github.run_number }}
+          path: reports/drift_report.html
+          retention-days: 90
+
+      - name: Déclenchement re-entraînement si drift détecté
+        if: failure()
+        run: |
+          echo "⚠️ Drift détecté — Déclenchement du re-entraînement Airflow"
+          curl -X POST http://airflow.rps-boa.com/api/v1/dags/rps_monthly_pipeline/dagRuns \
+            -H "Content-Type: application/json" \
+            -d '{"conf": {"trigger_reason": "drift_detected"}}'
+        continue-on-error: true

@@ -1,0 +1,285 @@
+\documentclass[12pt,a4paper]{report}
+
+% ══ Encodage et langue ════════════════════════════════════════════════════════
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+
+% ══ Mise en page ══════════════════════════════════════════════════════════════
+\usepackage[a4paper,margin=2cm,top=1.5cm,bottom=1.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{setspace}
+\usepackage{array}
+
+% ══ Formatage des titres de chapitres (centré + violet) ══════════════════════
+\titleformat{\chapter}[display]
+  {\normalfont\huge\bfseries\color{ibnzohrviolet}\centering}
+  {\chaptertitlename\ \thechapter}
+  {20pt}
+  {\Huge\centering}
+
+% ══ Couleurs (charte du modèle) ══════════════════════════════════════════════
+\definecolor{ibnzohrviolet}{RGB}{88,28,135}     % Violet UIZ
+\definecolor{ibnzohrlight}{RGB}{147,51,234}     % Violet clair
+\definecolor{darktext}{RGB}{20,20,20}
+
+% ══ Suppression du numéro de page sur la page de garde ═══════════════════════
+\pagestyle{empty}
+
+% ══ Variables personnalisables ═══════════════════════════════════════════════
+\newcommand{\monMaster}{Data Science et Intelligence Artificielle}
+\newcommand{\monTitre}{Système MLOps de Surveillance des Risques Psychosociaux \\ chez Bank of Africa}
+\newcommand{\monNom}{NOM Prénom}
+\newcommand{\dateSoutenance}{XX / XX / 2026}
+\newcommand{\presidentJury}{Pr. .....................}
+\newcommand{\examinateurJury}{Pr. .....................}
+\newcommand{\encadrantJury}{Pr. .....................}
+\newcommand{\anneeUniv}{2025-2026}
+
+\begin{document}
+
+% ══════════════════════════════════════════════════════════════════════════════
+%                              PAGE DE GARDE
+% ══════════════════════════════════════════════════════════════════════════════
+\begin{titlepage}
+    \thispagestyle{empty}
+
+    % ── BANDEAU SUPÉRIEUR : Logos ────────────────────────────────────────────
+    \noindent
+    \begin{minipage}[t]{0.18\textwidth}
+        \vspace{0pt}
+        \fbox{\parbox[c][2.5cm][c]{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}{\centering\small Logo \\ L'entreprise}}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[t]{0.78\textwidth}
+        \vspace{0pt}
+        \begin{flushright}
+            % Remplacez par vos vrais logos quand vous les aurez
+            \includegraphics[height=2.5cm]{logos/tamayouz.png}
+            \hspace{0.3cm}
+            \includegraphics[height=2.5cm]{logos/fsa.png}
+            \hspace{0.3cm}
+            \includegraphics[height=2.5cm]{logos/uiz.png}
+        \end{flushright}
+    \end{minipage}
+
+    \vspace{0.3cm}
+
+    % ── Barre violette horizontale ───────────────────────────────────────────
+    \noindent\textcolor{ibnzohrviolet}{\rule{\textwidth}{2pt}}
+
+    \vspace{1cm}
+
+    % ── Titre université ─────────────────────────────────────────────────────
+    \begin{center}
+        {\Large\bfseries\color{ibnzohrviolet} UNIVERSITE IBN ZOHR \par}
+        \vspace{0.4cm}
+        {\large\bfseries\color{ibnzohrviolet} FACULTE DES SCIENCES \par}
+        \vspace{0.4cm}
+        {\large\bfseries\color{ibnzohrviolet} CENTRE D'EXCELLENCE IT \par}
+
+        \vspace{1.5cm}
+
+        % ── PFE ─────────────────────────────────────────────────────────────
+        {\large\bfseries PROJET DE FIN D'ETUDE (PFE)\par}
+        \vspace{0.3cm}
+        {\normalsize En vue de l'obtention du diplôme \par}
+        \vspace{0.4cm}
+        {\normalsize Master d'Excellence en \og~\monMaster~\fg \par}
+
+        \vspace{1cm}
+
+        % ── TITRE entre 2 barres violettes ──────────────────────────────────
+        \textcolor{ibnzohrviolet}{\rule{0.85\textwidth}{2pt}}
+
+        \vspace{0.6cm}
+        {\Huge\bfseries \monTitre \par}
+        \vspace{0.6cm}
+
+        \textcolor{ibnzohrviolet}{\rule{0.85\textwidth}{2pt}}
+
+        \vspace{1.5cm}
+
+        % ── Présenté par ────────────────────────────────────────────────────
+        {\normalsize\bfseries Présentée par : \par}
+        \vspace{0.3cm}
+        {\normalsize \monNom \par}
+        \vspace{0.5cm}
+        {\normalsize Soutenue le \dateSoutenance \par}
+    \end{center}
+
+    \vspace{0.8cm}
+
+    % ── Jury ──────────────────────────────────────────────────────────────────
+    \noindent{\bfseries Devant le jury}
+
+    \vspace{0.4cm}
+
+    \begin{center}
+        \renewcommand{\arraystretch}{1.6}
+        \begin{tabular}{p{4cm} p{8cm} p{2.5cm}}
+            \presidentJury    & \textbf{Professeur au Centre d'Excellence IT à la FS-Agadir} & \textbf{Président}    \\
+            \examinateurJury  & \textbf{Professeur au Centre d'Excellence IT à la FS-Agadir} & \textbf{Examinateur}  \\
+            \encadrantJury    & \textbf{Professeur au Centre d'Excellence IT à la FS-Agadir} & \textbf{Encadrant}    \\
+        \end{tabular}
+    \end{center}
+
+    \vfill
+
+    % ── Année universitaire ──────────────────────────────────────────────────
+    \begin{center}
+        {\large\bfseries\itshape\color{ibnzohrviolet} Année Universitaire \anneeUniv \par}
+    \end{center}
+
+    \vspace{0.3cm}
+
+    % ── Barre violette inférieure ────────────────────────────────────────────
+    \noindent\textcolor{ibnzohrviolet}{\rule{\textwidth}{2pt}}
+
+\end{titlepage}
+
+% ══════════════════════════════════════════════════════════════════════════════
+%                          DÉBUT DU CORPS DU RAPPORT
+% ══════════════════════════════════════════════════════════════════════════════
+
+\pagenumbering{roman}
+
+\chapter*{Dédicaces}
+\addcontentsline{toc}{chapter}{Dédicaces}
+% Vos dédicaces ici
+
+\chapter*{Remerciements}
+\addcontentsline{toc}{chapter}{Remerciements}
+% Vos remerciements ici
+
+\chapter*{Résumé}
+\addcontentsline{toc}{chapter}{Résumé}
+% Votre résumé ici
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\clearpage
+\pagenumbering{arabic}
+
+% ── CHAPITRES ────────────────────────────────────────────────────────────────
+% \include{chapters/01_introduction}
+% \include{chapters/02_etat_de_lart}
+% \include{chapters/03_methodologie}
+% \include{chapters/04_realisation}
+% \include{chapters/05_resultats}
+% \include{chapters/06_conclusion}
+
+\chapter{Introduction Générale}
+
+\section{Contexte Général}
+
+Le secteur bancaire africain traverse une période de transformation profonde et accélérée. Sous l'effet conjugué de la numérisation des services financiers, de l'intensification de la concurrence, des exigences réglementaires croissantes imposées par les autorités de supervision, et de la nécessité de maintenir des niveaux de performance élevés dans un environnement macroéconomique instable, les établissements bancaires font face à des défis organisationnels sans précédent.
+
+Au cœur de ces transformations, le facteur humain demeure l'élément central de toute stratégie bancaire viable. Or, les collaborateurs de ces institutions subissent aujourd'hui des pressions multiples et simultanées : surcharge de travail, objectifs commerciaux ambitieux, réorganisations fréquentes, incertitude sur les évolutions de carrière et tensions relationnelles au sein des équipes. L'ensemble de ces facteurs constitue un terrain fertile pour l'émergence et le développement des risques psychosociaux (RPS).
+
+Les risques psychosociaux désignent l'ensemble des risques professionnels qui portent atteinte à l'intégrité physique et à la santé mentale des salariés : stress chronique, épuisement professionnel (burn-out), anxiété, dépression, harcèlement moral, ou encore sentiment de dévalorisation et de perte de sens au travail. Leurs conséquences pour les organisations sont multiples et coûteuses : absentéisme prolongé, turn-over élevé, baisse de la productivité, dégradation du climat social et, dans les cas les plus graves, accidents du travail ou pathologies invalidantes.
+
+Selon les études de l'Organisation Internationale du Travail (OIT) et de l'Organisation Mondiale de la Santé (OMS), les pathologies liées au stress professionnel représentent aujourd'hui l'une des premières causes d'absentéisme dans les grandes entreprises à l'échelle mondiale, avec un coût économique estimé à plusieurs centaines de milliards de dollars annuellement. Dans le secteur bancaire en particulier, la prévalence des RPS est significativement plus élevée que dans d'autres secteurs d'activité, en raison de la nature même du métier : gestion de la complexité financière, responsabilité vis-à-vis de la clientèle et pression permanente sur les résultats.
+
+Face à cette réalité, les directions des ressources humaines des grandes institutions financières cherchent des solutions innovantes pour anticiper, détecter et prévenir les situations de détresse psychologique au sein de leurs équipes, avant qu'elles n'atteignent un stade critique et irréversible.
+
+\section{Présentation de l'Organisme d'Accueil}
+
+Bank of Africa (BOA) est l'un des groupes bancaires panafricains les plus importants du continent, avec une présence dans plus de vingt pays africains et une ambition affichée de devenir la banque de référence du développement économique africain. Fondé au Mali en 1982, le groupe s'est progressivement imposé comme un acteur incontournable du paysage financier continental grâce à une stratégie d'expansion disciplinée, une offre de services diversifiée et un ancrage profond dans le tissu économique local de chaque pays d'implantation.
+
+Au Maroc, Bank of Africa occupe une position de premier plan dans le secteur bancaire national, avec un réseau dense d'agences réparties sur l'ensemble du territoire, couvrant aussi bien les grandes métropoles que les zones rurales et périurbaines. Le groupe emploie plusieurs milliers de collaborateurs au Maroc, répartis entre les fonctions de réseau (front-office, relation client, agences) et les fonctions de siège (back-office, direction financière, ressources humaines, informatique, conformité, risques, etc.).
+
+La Direction des Ressources Humaines de Bank of Africa Maroc gère un effectif de \textbf{4\,661 collaborateurs actifs}, auxquels s'ajoutent 136 retraités et 134 départs enregistrés, soit un corpus total de 4\,931 collaborateurs suivis dans les systèmes d'information RH. La gestion de cet effectif implique un suivi rigoureux de nombreux indicateurs : absentéisme, évaluations de performance annuelles, gestion des congés et des mobilités, formation continue et développement des compétences.
+
+C'est dans ce contexte que s'inscrit notre mission de stage : doter la Direction des Ressources Humaines d'un outil technologique avancé, capable de transformer les données RH existantes en signaux d'alerte précoce sur les risques psychosociaux, permettant ainsi une intervention humaine proactive et ciblée.
+
+\section{Problématique}
+
+La problématique centrale de ce projet peut être formulée de la manière suivante :
+
+\begin{quote}
+\textit{« Comment concevoir et déployer un système automatisé, fiable et exploitable opérationnellement, capable de détecter en amont les collaborateurs de Bank of Africa présentant un risque psychosocial élevé, à partir de données RH hétérogènes et multidimensionnelles, tout en garantissant une amélioration continue des modèles prédictifs et une accessibilité optimale pour les équipes RH ? »}
+\end{quote}
+
+Cette problématique soulève plusieurs questions sous-jacentes auxquelles ce projet apporte des réponses concrètes :
+
+\begin{itemize}
+    \item Quelles données RH disponibles sont réellement prédictives des RPS ? Comment les intégrer, les nettoyer et les transformer en features exploitables par des algorithmes de machine learning ?
+    \item Parmi les nombreux algorithmes de classification disponibles, lequel offre le meilleur compromis entre performance prédictive, interprétabilité et stabilité sur des données RH ? Comment automatiser cette sélection de manière rigoureuse et reproductible ?
+    \item Comment garantir que le modèle en production reste performant dans le temps, face à l'évolution naturelle des comportements et des effectifs ? Quelle architecture MLOps permet d'assurer cette amélioration continue sans intervention manuelle systématique ?
+    \item Comment rendre les résultats du modèle accessibles et actionnables pour des responsables RH qui ne disposent pas nécessairement de compétences en data science ? Quel niveau de visualisation et d'interactivité est nécessaire pour favoriser l'adoption de la solution ?
+    \item Dans quelle mesure les technologies d'intelligence artificielle générative peuvent-elles compléter le système en permettant une interaction en langage naturel avec les données RH ?
+\end{itemize}
+
+\section{Objectifs du Projet}
+
+Ce projet de fin d'études poursuit plusieurs objectifs complémentaires, articulés autour de trois dimensions : technique, fonctionnelle et stratégique.
+
+\textbf{Sur le plan technique}, les objectifs sont les suivants :
+
+\begin{itemize}
+    \item Concevoir et implémenter une base de données relationnelle PostgreSQL consolidant l'ensemble des données RH pertinentes pour l'analyse des RPS (profils employés, absences, évaluations, congés, formations) ;
+    \item Développer un pipeline de prétraitement robuste, incluant le nettoyage des données, la gestion des valeurs manquantes, l'encodage des variables catégorielles et la construction de features composites représentatives des indicateurs de bien-être au travail ;
+    \item Implémenter et comparer dix algorithmes de machine learning supervisé pour la classification binaire du risque psychosocial, avec optimisation automatique des hyperparamètres et évaluation multi-métriques ;
+    \item Mettre en place un serveur MLflow intégré à un stockage d'artefacts MinIO pour assurer la traçabilité complète des expériences, le versioning des modèles et la reproductibilité des résultats ;
+    \item Orchestrer l'ensemble du pipeline via Apache Airflow selon un cycle mensuel automatisé, avec gestion des dépendances entre tâches, mécanisme de retry et journalisation des exécutions ;
+    \item Conteneuriser l'intégralité de l'infrastructure via Docker Compose pour garantir la portabilité, la reproductibilité et la facilité de déploiement en environnement de production.
+\end{itemize}
+
+\textbf{Sur le plan fonctionnel}, les objectifs visent à :
+
+\begin{itemize}
+    \item Développer un tableau de bord interactif Streamlit offrant une expérience utilisateur optimale pour les responsables RH, avec des visualisations adaptées aux différents niveaux hiérarchiques de l'organisation ;
+    \item Implémenter un système d'alertes automatiques par email pour les cas prioritaires, permettant une réaction rapide et ciblée des équipes RH ;
+    \item Intégrer un assistant conversationnel basé sur des modèles de langage avancés (LLM), capable de répondre aux questions des responsables RH en langage naturel en interrogeant directement la base de données.
+\end{itemize}
+
+\textbf{Sur le plan stratégique}, ce projet ambitionne de démontrer la faisabilité et la valeur ajoutée d'une approche MLOps appliquée aux ressources humaines dans le contexte africain, et plus spécifiquement au sein du secteur bancaire marocain.
+
+\section{Approche Méthodologique}
+
+Pour répondre à la problématique posée, nous avons adopté une approche itérative et structurée, combinant les meilleures pratiques du génie logiciel, du machine learning et de l'ingénierie des données. La démarche s'est articulée autour de six grandes étapes successives :
+
+\begin{enumerate}
+    \item \textbf{Analyse et compréhension du domaine métier} : étude approfondie des facteurs de risque psychosociaux reconnus dans la littérature scientifique et adaptés au contexte bancaire marocain ;
+    \item \textbf{Collecte, exploration et modélisation des données} : identification des sources de données RH disponibles, analyse exploratoire, et conception du schéma de base de données relationnel ;
+    \item \textbf{Feature engineering et prétraitement} : construction de variables composites pertinentes à partir des données brutes, normalisation et encodage selon les exigences des algorithmes de machine learning ;
+    \item \textbf{Développement et évaluation des modèles} : entraînement de dix algorithmes de classification, optimisation des hyperparamètres, évaluation multi-métriques et sélection du modèle champion ;
+    \item \textbf{Déploiement et automatisation} : mise en place du pipeline Airflow, configuration du serveur MLflow, développement du dashboard Streamlit et conteneurisation via Docker Compose ;
+    \item \textbf{Validation et amélioration continue} : tests de robustesse, analyse de calibration des probabilités et mise en place du mécanisme de ré-entraînement mensuel automatique.
+\end{enumerate}
+
+\section{Structure du Rapport}
+
+Ce rapport est organisé en cinq chapitres complémentaires, qui suivent la progression logique du projet depuis sa conception jusqu'à son déploiement.
+
+Le \textbf{premier chapitre} présente une revue de la littérature et un état de l'art couvrant trois domaines : les risques psychosociaux et leurs méthodes de mesure traditionnelles, les approches de machine learning appliquées aux ressources humaines, et les pratiques MLOps modernes pour le déploiement de modèles en production.
+
+Le \textbf{deuxième chapitre} expose la méthodologie adoptée pour ce projet : analyse des besoins, conception de l'architecture système, modélisation de la base de données et stratégie de feature engineering pour la prédiction des RPS.
+
+Le \textbf{troisième chapitre} détaille la phase de réalisation technique : développement du pipeline de données, implémentation et comparaison des algorithmes de machine learning, configuration de MLflow et MinIO, et développement du tableau de bord Streamlit ainsi que de l'assistant conversationnel.
+
+Le \textbf{quatrième chapitre} présente les résultats obtenus : performances comparatives des modèles, analyse des métriques d'évaluation, validation de la calibration des probabilités et démonstration fonctionnelle de la plateforme déployée.
+
+Enfin, le \textbf{cinquième chapitre} conclut ce travail en synthétisant les apports du projet, ses limites actuelles et les perspectives d'amélioration et d'extension envisageables pour les prochaines versions de la plateforme.
+
+\chapter{État de l'art}
+% Contenu...
+
+\chapter{Méthodologie}
+% Contenu...
+
+\chapter{Réalisation et résultats}
+% Contenu...
+
+\chapter{Conclusion et perspectives}
+% Contenu...
+
+\end{document}
