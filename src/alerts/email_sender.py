@@ -9,13 +9,14 @@ Usage :
     sender = AlertSender()
     sender.send_risk_alert(employee_dict, "2026-01", "XGBoost")
 """
-import os
-import sys
-import smtplib
+
 import logging
+import os
+import smtplib
+import sys
+from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from datetime import datetime
 
 log = logging.getLogger(__name__)
 
@@ -29,10 +30,7 @@ class AlertSender:
         self.smtp_user = os.getenv("SMTP_USER", "")
         self.smtp_password = os.getenv("SMTP_PASSWORD", "")
         self.smtp_from = os.getenv("SMTP_FROM", self.smtp_user)
-        self.recipients = [
-            r.strip() for r in os.getenv("ALERT_RECIPIENTS", "").split(",")
-            if r.strip()
-        ]
+        self.recipients = [r.strip() for r in os.getenv("ALERT_RECIPIENTS", "").split(",") if r.strip()]
 
     @property
     def is_configured(self) -> bool:
@@ -68,6 +66,7 @@ class AlertSender:
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "dags"))
         try:
             from utils.email_utils import send_employee_alert
+
             send_employee_alert(employee, mois_cycle, model_name, self.recipients)
         except ImportError:
             log.warning("[EMAIL] Fallback — envoi simplifié")
@@ -80,6 +79,7 @@ class AlertSender:
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "dags"))
         try:
             from utils.email_utils import send_dept_alert
+
             send_dept_alert(dept_stats, top_employes, mois_cycle, self.recipients)
         except ImportError:
             log.warning("[EMAIL] Fallback — envoi département simplifié")
@@ -89,6 +89,7 @@ class AlertSender:
         sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "dags"))
         try:
             from utils.email_utils import send_champion_alert
+
             send_champion_alert(champion, mois_cycle, self.recipients)
         except ImportError:
             log.warning("[EMAIL] Fallback — envoi champion simplifié")

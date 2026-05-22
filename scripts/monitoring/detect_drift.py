@@ -13,10 +13,10 @@ Méthodes utilisées :
   - Comparaison AUC champion vs. baseline historique
 """
 
-import os
-import sys
 import argparse
 import json
+import os
+import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -26,16 +26,15 @@ from scipy import stats
 
 # ═══ Config ═══════════════════════════════════════════════════════════
 DRIFT_THRESHOLDS = {
-    "ks_pvalue":       0.05,   # Test KS : p-value < 0.05 → drift
-    "psi":             0.20,   # PSI > 0.2 → drift significatif
-    "auc_degradation": 0.05,   # AUC champion vs baseline > 5% → alerte
+    "ks_pvalue": 0.05,  # Test KS : p-value < 0.05 → drift
+    "psi": 0.20,  # PSI > 0.2 → drift significatif
+    "auc_degradation": 0.05,  # AUC champion vs baseline > 5% → alerte
 }
 
 
 def population_stability_index(expected: np.ndarray, actual: np.ndarray, bins: int = 10) -> float:
     """Calcule le PSI entre deux distributions."""
-    breakpoints = np.linspace(min(expected.min(), actual.min()),
-                              max(expected.max(), actual.max()), bins + 1)
+    breakpoints = np.linspace(min(expected.min(), actual.min()), max(expected.max(), actual.max()), bins + 1)
     expected_counts, _ = np.histogram(expected, breakpoints)
     actual_counts, _ = np.histogram(actual, breakpoints)
 
@@ -71,17 +70,18 @@ def detect_data_drift(reference_df: pd.DataFrame, current_df: pd.DataFrame) -> d
         # PSI
         psi = population_stability_index(ref, cur)
 
-        is_drifted = (ks_pvalue < DRIFT_THRESHOLDS["ks_pvalue"]
-                      or psi > DRIFT_THRESHOLDS["psi"])
+        is_drifted = ks_pvalue < DRIFT_THRESHOLDS["ks_pvalue"] or psi > DRIFT_THRESHOLDS["psi"]
 
         if is_drifted:
-            results["drifted_features"].append({
-                "feature":   col,
-                "ks_stat":   round(float(ks_stat), 4),
-                "ks_pvalue": round(float(ks_pvalue), 6),
-                "psi":       round(psi, 4),
-                "severity":  "HIGH" if psi > 0.5 else "MEDIUM" if psi > 0.2 else "LOW",
-            })
+            results["drifted_features"].append(
+                {
+                    "feature": col,
+                    "ks_stat": round(float(ks_stat), 4),
+                    "ks_pvalue": round(float(ks_pvalue), 6),
+                    "psi": round(psi, 4),
+                    "severity": "HIGH" if psi > 0.5 else "MEDIUM" if psi > 0.2 else "LOW",
+                }
+            )
 
     results["drift_score"] = len(results["drifted_features"]) / max(results["total_features"], 1)
     return results
@@ -91,6 +91,7 @@ def detect_model_drift() -> dict:
     """Compare la performance du modèle actuel vs. baseline historique."""
     try:
         import psycopg2
+
         conn = psycopg2.connect(
             host=os.getenv("POSTGRES_HOST", "localhost"),
             port=os.getenv("POSTGRES_PORT", "5432"),
@@ -99,12 +100,15 @@ def detect_model_drift() -> dict:
             dbname=os.getenv("POSTGRES_DB", "rps_db"),
         )
 
-        df = pd.read_sql("""
+        df = pd.read_sql(
+            """
             SELECT mois_cycle, model_name, auc_roc, f1_score, recall
             FROM model_champions
             ORDER BY mois_cycle DESC
             LIMIT 12;
-        """, conn)
+        """,
+            conn,
+        )
         conn.close()
 
         if len(df) < 2:
@@ -119,12 +123,12 @@ def detect_model_drift() -> dict:
         is_drifted = auc_drop > DRIFT_THRESHOLDS["auc_degradation"]
 
         return {
-            "status":           "drift_detected" if is_drifted else "stable",
-            "current_model":    current["model_name"],
-            "current_auc":      round(float(current["auc_roc"]), 4),
-            "baseline_auc":     round(float(baseline_mean["auc_roc"]), 4),
-            "auc_degradation":  round(auc_drop, 4),
-            "f1_degradation":   round(f1_drop, 4),
+            "status": "drift_detected" if is_drifted else "stable",
+            "current_model": current["model_name"],
+            "current_auc": round(float(current["auc_roc"]), 4),
+            "baseline_auc": round(float(baseline_mean["auc_roc"]), 4),
+            "auc_degradation": round(auc_drop, 4),
+            "f1_degradation": round(f1_drop, 4),
         }
 
     except Exception as e:
@@ -141,7 +145,7 @@ def main():
 
     report = {
         "timestamp": datetime.now().isoformat(),
-        "type":      args.type,
+        "type": args.type,
     }
 
     if args.type in ("data", "all"):
@@ -150,7 +154,9 @@ def main():
             ref_df = pd.read_csv("generated_data/employes.csv").sample(n=500, random_state=42)
             cur_df = pd.read_csv("generated_data/employes.csv").sample(n=500, random_state=123)
             report["data_drift"] = detect_data_drift(ref_df, cur_df)
-            print(f"  Features dérivées : {len(report['data_drift']['drifted_features'])}/{report['data_drift']['total_features']}")
+            print(
+                f"  Features dérivées : {len(report['data_drift']['drifted_features'])}/{report['data_drift']['total_features']}"
+            )
         except Exception as e:
             report["data_drift"] = {"error": str(e)}
 

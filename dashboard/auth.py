@@ -1,6 +1,7 @@
-import streamlit as st
-import os
 import base64
+import os
+
+import streamlit as st
 from i18n import translate
 
 _logo_b64_cache = {}

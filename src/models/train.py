@@ -2,29 +2,52 @@
 train.py — Entraînement 10 modèles ML avec tracking MLflow
 Stratégie : entraînement sur données passées, évaluation sur données récentes
 """
-import os, sys, pickle, time, re
+
+import os
+import pickle
+import re
+import sys
+import time
+from datetime import datetime
+
 import numpy as np
 import pandas as pd
-from datetime import datetime
-from sklearn.linear_model import LogisticRegression, RidgeClassifier
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import (RandomForestClassifier, ExtraTreesClassifier,
-                               GradientBoostingClassifier, AdaBoostClassifier,
-                               HistGradientBoostingClassifier)
-from sklearn.calibration import CalibratedClassifierCV
-from sklearn.model_selection import StratifiedKFold, RandomizedSearchCV, train_test_split
-from sklearn.metrics import (roc_auc_score, f1_score, precision_score, recall_score,
-                              average_precision_score, matthews_corrcoef,
-                              brier_score_loss, roc_curve)
-from sklearn.impute import SimpleImputer
 from imblearn.over_sampling import SMOTE
+from sklearn.calibration import CalibratedClassifierCV
+from sklearn.ensemble import (
+    AdaBoostClassifier,
+    ExtraTreesClassifier,
+    GradientBoostingClassifier,
+    HistGradientBoostingClassifier,
+    RandomForestClassifier,
+)
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression, RidgeClassifier
+from sklearn.metrics import (
+    average_precision_score,
+    brier_score_loss,
+    f1_score,
+    matthews_corrcoef,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+    roc_curve,
+)
+from sklearn.model_selection import RandomizedSearchCV, StratifiedKFold, train_test_split
+from sklearn.tree import DecisionTreeClassifier
 
 try:
-    from xgboost import XGBClassifier; HAS_XGB = True
-except ImportError: HAS_XGB = False
+    from xgboost import XGBClassifier
+
+    HAS_XGB = True
+except ImportError:
+    HAS_XGB = False
 try:
-    import lightgbm as lgb; HAS_LGB = True
-except ImportError: HAS_LGB = False
+    import lightgbm as lgb
+
+    HAS_LGB = True
+except ImportError:
+    HAS_LGB = False
 
 SEED = 42
 CV_FOLDS = 5
@@ -48,15 +71,15 @@ def evaluate_model(model, X_te, y_te):
     thr = youden_threshold(y_te, y_prob)
     y_pred = (y_prob >= thr).astype(int)
     return {
-        "auc_roc":    round(roc_auc_score(y_te, y_prob), 4),
-        "ap":         round(average_precision_score(y_te, y_prob), 4),
-        "f1":         round(f1_score(y_te, y_pred, zero_division=0), 4),
-        "precision":  round(precision_score(y_te, y_pred, zero_division=0), 4),
-        "recall":     round(recall_score(y_te, y_pred, zero_division=0), 4),
-        "mcc":        round(matthews_corrcoef(y_te, y_pred), 4),
-        "ks":         round(ks_stat(y_te, y_prob), 4),
-        "brier":      round(brier_score_loss(y_te, y_prob), 4),
-        "threshold":  round(thr, 4),
+        "auc_roc": round(roc_auc_score(y_te, y_prob), 4),
+        "ap": round(average_precision_score(y_te, y_prob), 4),
+        "f1": round(f1_score(y_te, y_pred, zero_division=0), 4),
+        "precision": round(precision_score(y_te, y_pred, zero_division=0), 4),
+        "recall": round(recall_score(y_te, y_pred, zero_division=0), 4),
+        "mcc": round(matthews_corrcoef(y_te, y_pred), 4),
+        "ks": round(ks_stat(y_te, y_prob), 4),
+        "brier": round(brier_score_loss(y_te, y_prob), 4),
+        "threshold": round(thr, 4),
     }
 
 
@@ -73,13 +96,11 @@ def build_catalog(scale_pw: float, rag_params: list = None) -> dict:
         },
         "DecisionTree": {
             "m": DecisionTreeClassifier(class_weight="balanced", random_state=SEED),
-            "p": {"max_depth": [4, 6, 10, None], "min_samples_split": [2, 5, 10],
-                  "criterion": ["gini", "entropy"]},
+            "p": {"max_depth": [4, 6, 10, None], "min_samples_split": [2, 5, 10], "criterion": ["gini", "entropy"]},
         },
         "RandomForest": {
             "m": RandomForestClassifier(class_weight="balanced", random_state=SEED, n_jobs=-1),
-            "p": {"n_estimators": [100, 200], "max_depth": [None, 10, 20],
-                  "min_samples_leaf": [1, 2, 4]},
+            "p": {"n_estimators": [100, 200], "max_depth": [None, 10, 20], "min_samples_leaf": [1, 2, 4]},
         },
         "ExtraTrees": {
             "m": ExtraTreesClassifier(class_weight="balanced", random_state=SEED, n_jobs=-1),
@@ -100,17 +121,25 @@ def build_catalog(scale_pw: float, rag_params: list = None) -> dict:
     }
     if HAS_XGB:
         cat["XGBoost"] = {
-            "m": XGBClassifier(scale_pos_weight=scale_pw, random_state=SEED,
-                               eval_metric="logloss", verbosity=0, n_jobs=-1),
-            "p": {"n_estimators": [100, 200], "max_depth": [4, 6],
-                  "learning_rate": [0.05, 0.1], "subsample": [0.8, 1.0]},
+            "m": XGBClassifier(
+                scale_pos_weight=scale_pw, random_state=SEED, eval_metric="logloss", verbosity=0, n_jobs=-1
+            ),
+            "p": {
+                "n_estimators": [100, 200],
+                "max_depth": [4, 6],
+                "learning_rate": [0.05, 0.1],
+                "subsample": [0.8, 1.0],
+            },
         }
     if HAS_LGB:
         cat["LightGBM"] = {
-            "m": lgb.LGBMClassifier(class_weight="balanced", random_state=SEED,
-                                     verbosity=-1, n_jobs=-1),
-            "p": {"n_estimators": [100, 200], "max_depth": [-1, 6],
-                  "learning_rate": [0.05, 0.1], "num_leaves": [31, 63]},
+            "m": lgb.LGBMClassifier(class_weight="balanced", random_state=SEED, verbosity=-1, n_jobs=-1),
+            "p": {
+                "n_estimators": [100, 200],
+                "max_depth": [-1, 6],
+                "learning_rate": [0.05, 0.1],
+                "num_leaves": [31, 63],
+            },
         }
 
     # ── RAG warm-start : enrichir les grilles avec les meilleurs params passés ──
@@ -169,8 +198,7 @@ def train_all_models(
     for name, cfg in catalog.items():
         t0 = time.time()
         rs = RandomizedSearchCV(
-            cfg["m"], cfg["p"], n_iter=N_ITER, cv=cv,
-            scoring="roc_auc", random_state=SEED, n_jobs=-1, refit=True
+            cfg["m"], cfg["p"], n_iter=N_ITER, cv=cv, scoring="roc_auc", random_state=SEED, n_jobs=-1, refit=True
         )
         rs.fit(X_res, y_res)
         bm = rs.best_estimator_
@@ -181,21 +209,28 @@ def train_all_models(
         metrics["train_time"] = round(time.time() - t0, 1)
         metrics["best_params"] = rs.best_params_
         results[name] = metrics
-        print(f"[TRAIN]   {name:<16} AUC={metrics['auc_roc']:.4f} F1={metrics['f1']:.4f} "
-              f"Rec={metrics['recall']:.4f} [{metrics['train_time']}s]")
+        print(
+            f"[TRAIN]   {name:<16} AUC={metrics['auc_roc']:.4f} F1={metrics['f1']:.4f} "
+            f"Rec={metrics['recall']:.4f} [{metrics['train_time']}s]"
+        )
 
     # Sélection du champion par AUC
     best_name = max(results, key=lambda k: results[k]["auc_roc"])
     best_model = trained[best_name]
     best_metrics = results[best_name]
 
-    print(f"\n[TRAIN] 🏆 Champion: {best_name} | AUC={best_metrics['auc_roc']} "
-          f"| F1={best_metrics['f1']} | Recall={best_metrics['recall']}")
+    print(
+        f"\n[TRAIN] 🏆 Champion: {best_name} | AUC={best_metrics['auc_roc']} "
+        f"| F1={best_metrics['f1']} | Recall={best_metrics['recall']}"
+    )
 
     # DataFrame résultats
-    df_res = pd.DataFrame({
-        name: {"model": name, **{k: v for k, v in m.items() if k != "best_params"}}
-        for name, m in results.items()
-    }).T.sort_values("auc_roc", ascending=False).reset_index(drop=True)
+    df_res = (
+        pd.DataFrame(
+            {name: {"model": name, **{k: v for k, v in m.items() if k != "best_params"}} for name, m in results.items()}
+        )
+        .T.sort_values("auc_roc", ascending=False)
+        .reset_index(drop=True)
+    )
 
     return best_model, best_name, df_res, best_metrics, results[best_name]["best_params"]

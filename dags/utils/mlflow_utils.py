@@ -1,12 +1,14 @@
 """
 mlflow_utils.py — Helpers MLflow pour le pipeline RPS BOA
 """
-import os
-import mlflow
-import mlflow.sklearn
-from mlflow.tracking import MlflowClient
-import pandas as pd
 
+import os
+
+import mlflow.sklearn
+import pandas as pd
+from mlflow.tracking import MlflowClient
+
+import mlflow
 
 MLFLOW_URI = os.getenv("MLFLOW_TRACKING_URI", "http://mlflow:5000")
 EXPERIMENT_ATT = "RPS_BOA_Attrition"
@@ -45,20 +47,25 @@ def log_model_run(
     exp_id = get_or_create_experiment(exp_name)
 
     with mlflow.start_run(experiment_id=exp_id, run_name=f"{model_name}_{mois_cycle}") as run:
-        mlflow.set_tags({
-            "model_name": model_name,
-            "mois_cycle": mois_cycle,
-            "target": target,
-            "n_features": len(feature_names),
-        })
+        mlflow.set_tags(
+            {
+                "model_name": model_name,
+                "mois_cycle": mois_cycle,
+                "target": target,
+                "n_features": len(feature_names),
+            }
+        )
         mlflow.log_params(params)
         mlflow.log_metrics(metrics)
         mlflow.log_param("feature_names_count", len(feature_names))
 
         sig = mlflow.models.infer_signature(
             pd.DataFrame(columns=feature_names),
-            model.predict_proba(pd.DataFrame([[0]*len(feature_names)], columns=feature_names))
-            if hasattr(model, "predict_proba") else None,
+            (
+                model.predict_proba(pd.DataFrame([[0] * len(feature_names)], columns=feature_names))
+                if hasattr(model, "predict_proba")
+                else None
+            ),
         )
         mlflow.sklearn.log_model(model, "model", signature=sig)
 
@@ -126,20 +133,18 @@ def rag_retrieve_best_params(target: str, n_runs: int = 10) -> list:
 
     results = []
     for _, row in runs.iterrows():
-        params = {k.replace("params.", ""): v
-                  for k, v in row.items()
-                  if k.startswith("params.") and pd.notna(v)}
-        metrics = {k.replace("metrics.", ""): v
-                   for k, v in row.items()
-                   if k.startswith("metrics.") and pd.notna(v)}
-        results.append({
-            "run_id": row["run_id"],
-            "model_name": row.get("tags.model_name", "unknown"),
-            "mois_cycle": row.get("tags.mois_cycle", ""),
-            "params": params,
-            "metrics": metrics,
-            "auc": metrics.get("auc_roc", 0),
-        })
+        params = {k.replace("params.", ""): v for k, v in row.items() if k.startswith("params.") and pd.notna(v)}
+        metrics = {k.replace("metrics.", ""): v for k, v in row.items() if k.startswith("metrics.") and pd.notna(v)}
+        results.append(
+            {
+                "run_id": row["run_id"],
+                "model_name": row.get("tags.model_name", "unknown"),
+                "mois_cycle": row.get("tags.mois_cycle", ""),
+                "params": params,
+                "metrics": metrics,
+                "auc": metrics.get("auc_roc", 0),
+            }
+        )
     return results
 
 

@@ -1,10 +1,13 @@
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
-if 'get_translation' not in dir():
+if "get_translation" not in dir():
     from i18n import translate
+
     def get_translation(key, *a, **kw):
-        return translate(st.session_state.get('language', 'fr'), key, *a, **kw)
+        return translate(st.session_state.get("language", "fr"), key, *a, **kw)
+
+
 t = get_translation
 lang = st.session_state.get("language", "fr")
 
@@ -12,11 +15,12 @@ lang = st.session_state.get("language", "fr")
 # ── Context loader ────────────────────────────────────────────────────────────
 @st.cache_data(ttl=300, show_spinner=False)
 def load_context():
-    _empty = {"total": 0, "n_crit": 0, "n_high": 0, "avg_score": 0.0,
-              "top_dept": "N/A", "top_pole": "N/A", "dist": {}}
+    _empty = {"total": 0, "n_crit": 0, "n_high": 0, "avg_score": 0.0, "top_dept": "N/A", "top_pole": "N/A", "dist": {}}
     try:
         from db_connector import _run_query
-        df = _run_query("""
+
+        df = _run_query(
+            """
             SELECT
                 p.matricule,
                 ROUND(p.score_psy::numeric * 100, 1)          AS score_psy,
@@ -26,18 +30,26 @@ def load_context():
             FROM predictions p
             JOIN employes e ON p.matricule = e.matricule
             WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
-        """)
+        """
+        )
         if df is None or df.empty:
             return _empty
-        total    = len(df)
-        n_crit   = int((df["niveau_risque"] == "Critique").sum())
-        n_high   = int(df["niveau_risque"].isin(["Élevé", "Critique"]).sum())
-        avg_s    = float(df["score_psy"].mean())
+        total = len(df)
+        n_crit = int((df["niveau_risque"] == "Critique").sum())
+        n_high = int(df["niveau_risque"].isin(["Élevé", "Critique"]).sum())
+        avg_s = float(df["score_psy"].mean())
         top_dept = df.groupby("hier_departement").size().idxmax() if not df["hier_departement"].isna().all() else "N/A"
         top_pole = df.groupby("hier_pole").size().idxmax() if not df["hier_pole"].isna().all() else "N/A"
-        dist     = df["niveau_risque"].value_counts().to_dict()
-        return {"total": total, "n_crit": n_crit, "n_high": n_high, "avg_score": avg_s,
-                "top_dept": top_dept, "top_pole": top_pole, "dist": dist}
+        dist = df["niveau_risque"].value_counts().to_dict()
+        return {
+            "total": total,
+            "n_crit": n_crit,
+            "n_high": n_high,
+            "avg_score": avg_s,
+            "top_dept": top_dept,
+            "top_pole": top_pole,
+            "dist": dist,
+        }
     except Exception:
         return _empty
 
@@ -49,6 +61,7 @@ ctx = load_context()
 def respond(prompt: str, lang: str, ctx: dict) -> str:
     try:
         from ai_assistant import ask_assistant
+
         ai_prompt = prompt
         if lang == "en":
             ai_prompt += " (Please answer in English)"
@@ -71,7 +84,9 @@ def respond(prompt: str, lang: str, ctx: dict) -> str:
     dist = ctx["dist"]
 
     if lang == "fr":
-        if any(w in m for w in ["combien", "nombre", "total", "effectif"]) and any(w in m for w in ["employé", "salarié", "person"]):
+        if any(w in m for w in ["combien", "nombre", "total", "effectif"]) and any(
+            w in m for w in ["employé", "salarié", "person"]
+        ):
             return f"📊 Le système suit actuellement **{total:,}** employés au total dans le Groupe Bank of Africa."
         if "critique" in m:
             return f"🚨 Il y a actuellement **{n_crit}** employés en situation **critique** (score PSY > 85). Rendez-vous sur la page **Employés à Risque** pour voir la liste."
@@ -88,7 +103,9 @@ def respond(prompt: str, lang: str, ctx: dict) -> str:
     elif lang == "en":
         if "critical" in m:
             return f"🚨 There are currently **{n_crit}** employees in **critical** status."
-        return f"🤔 Current data: **{total:,}** employees monitored, **{n_crit}** critical, average score **{avg:.1f}**."
+        return (
+            f"🤔 Current data: **{total:,}** employees monitored, **{n_crit}** critical, average score **{avg:.1f}**."
+        )
 
     elif lang == "ar":
         return f"📊 بيانات النظام : **{total:,}** موظف، **{n_crit}** حالة حرجة، متوسط النقاط **{avg:.1f}/100**."
@@ -97,7 +114,8 @@ def respond(prompt: str, lang: str, ctx: dict) -> str:
 
 
 # ── Page Styles ───────────────────────────────────────────────────────────────
-st.markdown("""
+st.markdown(
+    """
 <style>
 .assistant-hero {
     background: linear-gradient(135deg, rgba(0,48,135,0.06) 0%, rgba(201,168,76,0.04) 100%);
@@ -267,7 +285,9 @@ button[kind="secondary"]:hover {
     .kpi-strip { grid-template-columns: repeat(2, 1fr); }
 }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 
 # ── Hero Header ────────────────────────────────────────────────────────────────
@@ -277,9 +297,9 @@ hero_html = (
     '<div class="hero-text">'
     f"<h3>{t('intelligent_assistant')}</h3>"
     "<p>Posez vos questions sur les risques RPS, les employés, les statistiques — en langage naturel.</p>"
-    '</div>'
+    "</div>"
     '<div class="status-badge"><span class="pulse"></span>En ligne</div>'
-    '</div>'
+    "</div>"
 )
 st.markdown(hero_html, unsafe_allow_html=True)
 
@@ -287,9 +307,7 @@ st.markdown(hero_html, unsafe_allow_html=True)
 # ── KPI Strip (live data) ──────────────────────────────────────────────────────
 pct_crit = (ctx["n_crit"] / ctx["total"] * 100) if ctx["total"] else 0
 pct_high = (ctx["n_high"] / ctx["total"] * 100) if ctx["total"] else 0
-score_status = ("Préoccupant" if ctx["avg_score"] > 60
-                else "Modéré" if ctx["avg_score"] > 45
-                else "Stable")
+score_status = "Préoccupant" if ctx["avg_score"] > 60 else "Modéré" if ctx["avg_score"] > 45 else "Stable"
 
 kpi_html = (
     '<div class="kpi-strip">'
@@ -297,23 +315,23 @@ kpi_html = (
     '<p class="kpi-mini-label">Effectif suivi</p>'
     f'<p class="kpi-mini-value">{ctx["total"]:,}</p>'
     '<p class="kpi-mini-sub">employés analysés</p>'
-    '</div>'
+    "</div>"
     '<div class="kpi-mini" style="--accent:#dc2626;">'
     '<p class="kpi-mini-label">Critiques</p>'
     f'<p class="kpi-mini-value">{ctx["n_crit"]}</p>'
     f'<p class="kpi-mini-sub">{pct_crit:.1f}% de l\'effectif</p>'
-    '</div>'
+    "</div>"
     '<div class="kpi-mini" style="--accent:#f59e0b;">'
     '<p class="kpi-mini-label">À risque (élevé+critique)</p>'
     f'<p class="kpi-mini-value">{ctx["n_high"]}</p>'
     f'<p class="kpi-mini-sub">{pct_high:.1f}% de l\'effectif</p>'
-    '</div>'
+    "</div>"
     '<div class="kpi-mini" style="--accent:#C9A84C;">'
     '<p class="kpi-mini-label">Score moyen PSY</p>'
     f'<p class="kpi-mini-value">{ctx["avg_score"]:.1f}<span style="font-size:14px;color:#94A3B8;font-weight:600;">/100</span></p>'
     f'<p class="kpi-mini-sub">{score_status}</p>'
-    '</div>'
-    '</div>'
+    "</div>"
+    "</div>"
 )
 st.markdown(kpi_html, unsafe_allow_html=True)
 
@@ -356,9 +374,9 @@ with st.container():
 
 
 # ── Chat input ─────────────────────────────────────────────────────────────────
-prompt = st.chat_input({"fr": "Posez votre question ici…",
-                        "en": "Ask your question here…",
-                        "ar": "اكتب سؤالك هنا…"}.get(lang, "..."))
+prompt = st.chat_input(
+    {"fr": "Posez votre question ici…", "en": "Ask your question here…", "ar": "اكتب سؤالك هنا…"}.get(lang, "...")
+)
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user", avatar="👤"):
@@ -386,25 +404,25 @@ st.markdown('<div class="section-title"><span class="bar"></span>Suggestions rap
 
 QUICK = {
     "fr": [
-        ("📊  Combien d'employés à risque ?",         "Combien d'employés sont à risque élevé ou critique ?"),
-        ("🚨  Cas critiques actuels",                  "Donne-moi la liste des employés en situation critique."),
-        ("📈  Score moyen global",                     "Quel est le score psychosocial moyen ?"),
-        ("🏢  Département le plus touché",            "Quel est le département le plus touché par les risques ?"),
-        ("📊  Répartition par niveau de risque",      "Donne-moi la répartition des employés par niveau de risque."),
-        ("🤖  Performance du modèle IA",              "Quelle est la performance du modèle IA actuel ?"),
+        ("📊  Combien d'employés à risque ?", "Combien d'employés sont à risque élevé ou critique ?"),
+        ("🚨  Cas critiques actuels", "Donne-moi la liste des employés en situation critique."),
+        ("📈  Score moyen global", "Quel est le score psychosocial moyen ?"),
+        ("🏢  Département le plus touché", "Quel est le département le plus touché par les risques ?"),
+        ("📊  Répartition par niveau de risque", "Donne-moi la répartition des employés par niveau de risque."),
+        ("🤖  Performance du modèle IA", "Quelle est la performance du modèle IA actuel ?"),
     ],
     "en": [
-        ("📊  Employees at risk",       "How many employees are at high or critical risk?"),
-        ("🚨  Critical cases",          "Give me the list of employees in critical situation."),
-        ("📈  Average score",           "What is the average psychosocial score?"),
-        ("🏢  Top department",          "Which department has the most employees at risk?"),
-        ("📊  Risk distribution",       "Give me the distribution of employees by risk level."),
-        ("🤖  AI model performance",    "What is the current AI model performance?"),
+        ("📊  Employees at risk", "How many employees are at high or critical risk?"),
+        ("🚨  Critical cases", "Give me the list of employees in critical situation."),
+        ("📈  Average score", "What is the average psychosocial score?"),
+        ("🏢  Top department", "Which department has the most employees at risk?"),
+        ("📊  Risk distribution", "Give me the distribution of employees by risk level."),
+        ("🤖  AI model performance", "What is the current AI model performance?"),
     ],
     "ar": [
-        ("📊  موظفون معرضون للخطر",     "كم موظفاً معرضون للخطر العالي أو الحرج؟"),
-        ("🚨  حالات حرجة",              "كم موظفاً في وضع حرج؟"),
-        ("📈  متوسط النتيجة",           "ما هو متوسط النتيجة النفسية الاجتماعية؟"),
+        ("📊  موظفون معرضون للخطر", "كم موظفاً معرضون للخطر العالي أو الحرج؟"),
+        ("🚨  حالات حرجة", "كم موظفاً في وضع حرج؟"),
+        ("📈  متوسط النتيجة", "ما هو متوسط النتيجة النفسية الاجتماعية؟"),
     ],
 }
 
@@ -432,4 +450,4 @@ with mid:
     if st.button("🗑️  Effacer la conversation", key="clear_chat", use_container_width=True):
         st.session_state.messages = [{"role": "assistant", "content": GREET.get(lang, GREET["fr"])}]
         st.rerun()
-    st.markdown('</div>', unsafe_allow_html=True)
+    st.markdown("</div>", unsafe_allow_html=True)

@@ -1,5 +1,6 @@
-import os
 import json
+import os
+
 import streamlit as st
 from db_connector import _run_query
 
@@ -186,7 +187,7 @@ def _execute_query(sql: str) -> dict:
 def _build_history_simple(messages: list, max_turns: int = 6) -> list:
     """For Groq/OpenAI-compatible APIs (text-only history)."""
     history = []
-    for msg in messages[-(max_turns * 2):]:
+    for msg in messages[-(max_turns * 2) :]:
         role = msg.get("role")
         content = msg.get("content", "")
         if role in ("user", "assistant") and isinstance(content, str) and content.strip():
@@ -236,18 +237,20 @@ def _ask_groq(question: str, history: list) -> str:
             msg = choice.message
 
             if choice.finish_reason == "tool_calls" and msg.tool_calls:
-                messages.append({
-                    "role": "assistant",
-                    "content": msg.content or "",
-                    "tool_calls": [
-                        {
-                            "id": tc.id,
-                            "type": "function",
-                            "function": {"name": tc.function.name, "arguments": tc.function.arguments},
-                        }
-                        for tc in msg.tool_calls
-                    ],
-                })
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": msg.content or "",
+                        "tool_calls": [
+                            {
+                                "id": tc.id,
+                                "type": "function",
+                                "function": {"name": tc.function.name, "arguments": tc.function.arguments},
+                            }
+                            for tc in msg.tool_calls
+                        ],
+                    }
+                )
 
                 for tc in msg.tool_calls:
                     if tc.function.name == "query_database":
@@ -257,12 +260,14 @@ def _ask_groq(question: str, history: list) -> str:
                         except Exception:
                             sql = ""
                         result = _execute_query(sql)
-                        messages.append({
-                            "role": "tool",
-                            "tool_call_id": tc.id,
-                            "name": "query_database",
-                            "content": json.dumps(result, ensure_ascii=False, default=str),
-                        })
+                        messages.append(
+                            {
+                                "role": "tool",
+                                "tool_call_id": tc.id,
+                                "name": "query_database",
+                                "content": json.dumps(result, ensure_ascii=False, default=str),
+                            }
+                        )
                 continue
 
             return (msg.content or "").strip() or "Je n'ai pas pu formuler de réponse."
@@ -307,11 +312,13 @@ def _ask_anthropic(question: str, history: list) -> str:
                     if tu.name == "query_database":
                         sql = tu.input.get("sql", "")
                         result = _execute_query(sql)
-                        tool_results.append({
-                            "type": "tool_result",
-                            "tool_use_id": tu.id,
-                            "content": json.dumps(result, ensure_ascii=False, default=str),
-                        })
+                        tool_results.append(
+                            {
+                                "type": "tool_result",
+                                "tool_use_id": tu.id,
+                                "content": json.dumps(result, ensure_ascii=False, default=str),
+                            }
+                        )
 
                 messages.append({"role": "user", "content": tool_results})
                 continue
@@ -329,16 +336,17 @@ def ask_assistant(question: str, history: list | None = None) -> str:
     """Conversational AI assistant with tool-use. Auto-detects Groq or Anthropic."""
     test_df = _run_query("SELECT 1")
     if test_df is None or test_df.empty:
-        return ("❌ **Connexion à la base impossible.**\n\n"
-                "Vérifiez que PostgreSQL tourne bien (`docker ps`).")
+        return "❌ **Connexion à la base impossible.**\n\n" "Vérifiez que PostgreSQL tourne bien (`docker ps`)."
 
     provider = _detect_provider()
     if provider is None:
-        return ("⚠️ **Aucune clé API configurée.**\n\n"
-                "Ajoutez dans votre `.env` :\n"
-                "- `GROQ_API_KEY=gsk_...` (gratuit, [console.groq.com](https://console.groq.com))\n"
-                "- ou `ANTHROPIC_API_KEY=sk-ant-...` ([console.anthropic.com](https://console.anthropic.com))\n\n"
-                "Puis redémarrez : `docker restart rps_dashboard`")
+        return (
+            "⚠️ **Aucune clé API configurée.**\n\n"
+            "Ajoutez dans votre `.env` :\n"
+            "- `GROQ_API_KEY=gsk_...` (gratuit, [console.groq.com](https://console.groq.com))\n"
+            "- ou `ANTHROPIC_API_KEY=sk-ant-...` ([console.anthropic.com](https://console.anthropic.com))\n\n"
+            "Puis redémarrez : `docker restart rps_dashboard`"
+        )
 
     history = history or []
     if provider == "groq":

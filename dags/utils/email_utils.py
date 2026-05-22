@@ -1,13 +1,14 @@
 """
 email_utils.py — Alertes email SMTP pour le pipeline RPS BOA
 """
+
 import os
 import smtplib
+from datetime import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
-from datetime import datetime
-from jinja2 import Template
 
+from jinja2 import Template
 
 # ── Templates HTML ───────────────────────────────────────
 TEMPLATE_EMPLOYEE = """
@@ -33,7 +34,7 @@ TEMPLATE_EMPLOYEE = """
   </div>
   <div style="padding:20px">
     <p>Bonjour,</p>
-    <p>Un employé présente un niveau de risque psychosocial <strong>{{niveau}}</strong> 
+    <p>Un employé présente un niveau de risque psychosocial <strong>{{niveau}}</strong>
        nécessitant votre attention.</p>
 
     <div style="border-left:4px solid #c62828;padding-left:16px;margin:16px 0">
@@ -66,7 +67,7 @@ TEMPLATE_EMPLOYEE = """
     </div>
 
     <p style="color:#666;font-size:13px;margin-top:16px">
-      Cycle de prédiction : <strong>{{mois_cycle}}</strong> | 
+      Cycle de prédiction : <strong>{{mois_cycle}}</strong> |
       Modèle : <strong>{{model_name}}</strong>
     </p>
   </div>
@@ -95,7 +96,7 @@ TEMPLATE_DEPT = """
     <p style="margin:8px 0 0;opacity:0.8">Bank of Africa — Rapport Mensuel {{mois_cycle}}</p>
   </div>
   <div style="padding:20px">
-    <p>Le département <strong>{{departement}}</strong> présente un taux de risque 
+    <p>Le département <strong>{{departement}}</strong> présente un taux de risque
        psychosocial de <strong>{{taux_risque}}%</strong>, supérieur au seuil d'alerte.</p>
 
     <table>
@@ -162,8 +163,8 @@ def _send(to_list: list, subject: str, html_body: str):
     host = os.getenv("SMTP_HOST", "smtp.gmail.com").strip()
     port = int(os.getenv("SMTP_PORT", 587))
     user = os.getenv("SMTP_USER", "").strip()
-    pwd  = os.getenv("SMTP_PASSWORD", "").strip()
-    frm  = os.getenv("SMTP_FROM", user).strip()
+    pwd = os.getenv("SMTP_PASSWORD", "").strip()
+    frm = os.getenv("SMTP_FROM", user).strip()
 
     if not user or not pwd:
         print(f"[EMAIL] SMTP non configuré — simulation envoi à {to_list}")
@@ -205,15 +206,26 @@ def send_employee_alert(employee: dict, mois_cycle: str, model_name: str, recipi
     if not signaux:
         signaux.append("Score de risque composite élevé")
 
-    action = ("Entretien RH urgent requis dans les 48h" if niveau == "Critique"
-              else "Planifier un entretien de suivi dans la semaine")
+    action = (
+        "Entretien RH urgent requis dans les 48h"
+        if niveau == "Critique"
+        else "Planifier un entretien de suivi dans la semaine"
+    )
 
     html = Template(TEMPLATE_EMPLOYEE).render(
-        prenom=employee.get("prenom",""), nom=employee.get("nom_naissance",""),
-        poste=employee.get("poste",""), departement=employee.get("unite_organisat",""),
-        score_psy=score_psy, score_attrition=score_att, niveau=niveau,
-        badge_class=badge_class, signaux=signaux, action=action,
-        mois_cycle=mois_cycle, model_name=model_name, annee=datetime.now().year,
+        prenom=employee.get("prenom", ""),
+        nom=employee.get("nom_naissance", ""),
+        poste=employee.get("poste", ""),
+        departement=employee.get("unite_organisat", ""),
+        score_psy=score_psy,
+        score_attrition=score_att,
+        niveau=niveau,
+        badge_class=badge_class,
+        signaux=signaux,
+        action=action,
+        mois_cycle=mois_cycle,
+        model_name=model_name,
+        annee=datetime.now().year,
     )
     subject = f"⚠️ Alerte RPS {niveau} — {employee.get('prenom','')} {employee.get('nom_naissance','')} [{mois_cycle}]"
     _send(recipients, subject, html)
@@ -226,8 +238,9 @@ def send_dept_alert(dept_stats: dict, top_employes: list, mois_cycle: str, recip
         nb_haut_risque=dept_stats["nb_haut_risque"],
         taux_risque=round(dept_stats["pct_haut_risque"], 1),
         score_moyen=round(dept_stats["score_psy_moy"] * 100, 1),
-        top_employes=[{**e, "score_psy": round(e["score_psy"]*100,1)} for e in top_employes],
-        mois_cycle=mois_cycle, annee=datetime.now().year,
+        top_employes=[{**e, "score_psy": round(e["score_psy"] * 100, 1)} for e in top_employes],
+        mois_cycle=mois_cycle,
+        annee=datetime.now().year,
     )
     subject = f"📊 Alerte Département RPS — {dept_stats['unite_organisat']} [{mois_cycle}]"
     _send(recipients, subject, html)
@@ -235,10 +248,14 @@ def send_dept_alert(dept_stats: dict, top_employes: list, mois_cycle: str, recip
 
 def send_champion_alert(champion: dict, mois_cycle: str, recipients: list):
     html = Template(TEMPLATE_CHAMPION).render(
-        model_name=champion["model_name"], target=champion["target"],
-        auc=round(champion["auc_roc"], 4), f1=round(champion["f1_score"], 4),
-        recall=round(champion["recall"], 4), mcc=round(champion["mcc"], 4),
-        mois_cycle=mois_cycle, run_id=champion.get("mlflow_run_id",""),
+        model_name=champion["model_name"],
+        target=champion["target"],
+        auc=round(champion["auc_roc"], 4),
+        f1=round(champion["f1_score"], 4),
+        recall=round(champion["recall"], 4),
+        mcc=round(champion["mcc"], 4),
+        mois_cycle=mois_cycle,
+        run_id=champion.get("mlflow_run_id", ""),
         annee=datetime.now().year,
     )
     subject = f"🏆 Nouveau Champion ML Détecté — {champion['model_name']} [{mois_cycle}]"

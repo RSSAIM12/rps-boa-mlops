@@ -1,28 +1,27 @@
 """
 test_models.py — Tests unitaires pour le module d'entraînement et de prédiction RPS BOA
 """
-import sys
+
 import os
-import pytest
+import sys
+
 import numpy as np
 import pandas as pd
+import pytest
 from sklearn.ensemble import RandomForestClassifier
 
 # Ajouter src au path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from models.train import evaluate_model, youden_threshold, ks_stat, build_catalog
-from models.predict import score_to_niveau, predict_employees, get_high_risk_employees, get_department_stats
+from models.predict import get_department_stats, get_high_risk_employees, predict_employees, score_to_niveau
+from models.train import build_catalog, evaluate_model, ks_stat, youden_threshold
 
 
 def _make_binary_data(n=200, pos_rate=0.2, seed=42):
     """Crée des données binaires synthétiques pour les tests ML."""
     np.random.seed(seed)
     n_features = 10
-    X = pd.DataFrame(
-        np.random.randn(n, n_features),
-        columns=[f"feat_{i}" for i in range(n_features)]
-    )
+    X = pd.DataFrame(np.random.randn(n, n_features), columns=[f"feat_{i}" for i in range(n_features)])
     y = pd.Series(np.random.choice([0, 1], size=n, p=[1 - pos_rate, pos_rate]))
     return X, y
 
@@ -37,6 +36,7 @@ def _train_simple_model(X, y):
 # ═══════════════════════════════════════════════════════════
 # Tests train.py
 # ═══════════════════════════════════════════════════════════
+
 
 class TestYoudenThreshold:
     """Tests pour youden_threshold."""
@@ -136,6 +136,7 @@ class TestBuildCatalog:
 # Tests predict.py
 # ═══════════════════════════════════════════════════════════
 
+
 class TestScoreToNiveau:
     """Tests pour score_to_niveau."""
 
@@ -166,26 +167,30 @@ class TestPredictEmployees:
     def test_returns_dataframe(self):
         X, y = _make_binary_data(50)
         model = _train_simple_model(X, y)
-        df_meta = pd.DataFrame({
-            "matricule": [f"M{i:05d}" for i in range(50)],
-            "prenom": ["Test"] * 50,
-            "nom_naissance": ["Nom"] * 50,
-            "poste": ["Poste"] * 50,
-            "unite_organisat": ["Dept"] * 50,
-        })
+        df_meta = pd.DataFrame(
+            {
+                "matricule": [f"M{i:05d}" for i in range(50)],
+                "prenom": ["Test"] * 50,
+                "nom_naissance": ["Nom"] * 50,
+                "poste": ["Poste"] * 50,
+                "unite_organisat": ["Dept"] * 50,
+            }
+        )
         result = predict_employees(model, model, X, df_meta)
         assert isinstance(result, pd.DataFrame)
 
     def test_output_columns(self):
         X, y = _make_binary_data(30)
         model = _train_simple_model(X, y)
-        df_meta = pd.DataFrame({
-            "matricule": [f"M{i:05d}" for i in range(30)],
-            "prenom": ["Test"] * 30,
-            "nom_naissance": ["Nom"] * 30,
-            "poste": ["Poste"] * 30,
-            "unite_organisat": ["Dept"] * 30,
-        })
+        df_meta = pd.DataFrame(
+            {
+                "matricule": [f"M{i:05d}" for i in range(30)],
+                "prenom": ["Test"] * 30,
+                "nom_naissance": ["Nom"] * 30,
+                "poste": ["Poste"] * 30,
+                "unite_organisat": ["Dept"] * 30,
+            }
+        )
         result = predict_employees(model, model, X, df_meta)
         assert "score_attrition" in result.columns
         assert "score_psy" in result.columns
@@ -207,28 +212,34 @@ class TestGetHighRiskEmployees:
     """Tests pour get_high_risk_employees."""
 
     def test_filters_correctly(self):
-        df = pd.DataFrame({
-            "matricule": ["M1", "M2", "M3", "M4"],
-            "score_psy": [0.9, 0.3, 0.7, 0.1],
-        })
+        df = pd.DataFrame(
+            {
+                "matricule": ["M1", "M2", "M3", "M4"],
+                "score_psy": [0.9, 0.3, 0.7, 0.1],
+            }
+        )
         result = get_high_risk_employees(df, min_score=0.6)
         assert len(result) == 2
         assert "M1" in result["matricule"].values
         assert "M3" in result["matricule"].values
 
     def test_sorted_descending(self):
-        df = pd.DataFrame({
-            "matricule": ["M1", "M2", "M3"],
-            "score_psy": [0.7, 0.9, 0.8],
-        })
+        df = pd.DataFrame(
+            {
+                "matricule": ["M1", "M2", "M3"],
+                "score_psy": [0.7, 0.9, 0.8],
+            }
+        )
         result = get_high_risk_employees(df, min_score=0.6)
         assert result.iloc[0]["matricule"] == "M2"
 
     def test_empty_when_no_risk(self):
-        df = pd.DataFrame({
-            "matricule": ["M1", "M2"],
-            "score_psy": [0.1, 0.2],
-        })
+        df = pd.DataFrame(
+            {
+                "matricule": ["M1", "M2"],
+                "score_psy": [0.1, 0.2],
+            }
+        )
         result = get_high_risk_employees(df, min_score=0.6)
         assert len(result) == 0
 
@@ -237,34 +248,42 @@ class TestGetDepartmentStats:
     """Tests pour get_department_stats."""
 
     def test_returns_correct_structure(self):
-        df_pred = pd.DataFrame({
-            "matricule": ["M1", "M2", "M3"],
-            "score_psy": [0.9, 0.3, 0.7],
-            "score_attrition": [0.5, 0.2, 0.4],
-            "prediction_psy": [1, 0, 1],
-        })
-        df_meta = pd.DataFrame({
-            "matricule": ["M1", "M2", "M3"],
-            "unite_organisat": ["Dept A", "Dept A", "Dept B"],
-            "niveau_pole": ["Pôle 1", "Pôle 1", "Pôle 2"],
-        })
+        df_pred = pd.DataFrame(
+            {
+                "matricule": ["M1", "M2", "M3"],
+                "score_psy": [0.9, 0.3, 0.7],
+                "score_attrition": [0.5, 0.2, 0.4],
+                "prediction_psy": [1, 0, 1],
+            }
+        )
+        df_meta = pd.DataFrame(
+            {
+                "matricule": ["M1", "M2", "M3"],
+                "unite_organisat": ["Dept A", "Dept A", "Dept B"],
+                "niveau_pole": ["Pôle 1", "Pôle 1", "Pôle 2"],
+            }
+        )
         result = get_department_stats(df_pred, df_meta)
         assert "unite_organisat" in result.columns
         assert "nb_employes" in result.columns
         assert "pct_haut_risque" in result.columns
 
     def test_aggregation_is_correct(self):
-        df_pred = pd.DataFrame({
-            "matricule": ["M1", "M2"],
-            "score_psy": [0.8, 0.2],
-            "score_attrition": [0.5, 0.3],
-            "prediction_psy": [1, 0],
-        })
-        df_meta = pd.DataFrame({
-            "matricule": ["M1", "M2"],
-            "unite_organisat": ["Dept A", "Dept A"],
-            "niveau_pole": ["Pôle 1", "Pôle 1"],
-        })
+        df_pred = pd.DataFrame(
+            {
+                "matricule": ["M1", "M2"],
+                "score_psy": [0.8, 0.2],
+                "score_attrition": [0.5, 0.3],
+                "prediction_psy": [1, 0],
+            }
+        )
+        df_meta = pd.DataFrame(
+            {
+                "matricule": ["M1", "M2"],
+                "unite_organisat": ["Dept A", "Dept A"],
+                "niveau_pole": ["Pôle 1", "Pôle 1"],
+            }
+        )
         result = get_department_stats(df_pred, df_meta)
         assert result.iloc[0]["nb_employes"] == 2
         assert result.iloc[0]["nb_haut_risque"] == 1

@@ -20,30 +20,35 @@ UTILISATION :
     python scripts/evaluate_model_reliability.py --target attrition --show-plots
 """
 
-import os
-import sys
-import pickle
 import argparse
+import os
+import pickle
+import sys
 import warnings
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
-from pathlib import Path
 
 warnings.filterwarnings("ignore")
 sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 
-from sklearn.model_selection import (
-    StratifiedKFold, cross_validate, train_test_split
-)
-from sklearn.metrics import (
-    roc_auc_score, f1_score, precision_score, recall_score,
-    classification_report, confusion_matrix, roc_curve,
-    brier_score_loss, average_precision_score, CalibrationDisplay,
-    ConfusionMatrixDisplay
-)
 from sklearn.calibration import calibration_curve
 from sklearn.dummy import DummyClassifier
-
+from sklearn.metrics import (
+    CalibrationDisplay,
+    ConfusionMatrixDisplay,
+    average_precision_score,
+    brier_score_loss,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+    roc_auc_score,
+    roc_curve,
+)
+from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
 
 # ═══ Config ════════════════════════════════════════════════════════════
 DB_PARAMS = dict(
@@ -62,6 +67,7 @@ def load_data_from_db():
     """Charge les données réelles depuis la base."""
     try:
         import psycopg2
+
         conn = psycopg2.connect(**DB_PARAMS)
 
         query = """
@@ -122,21 +128,33 @@ def load_data_from_csv():
     eva = pd.read_csv(data_dir / "evaluations.csv")
     cg = pd.read_csv(data_dir / "conges.csv")
 
-    abs_agg = abs_.groupby("matricule").agg(
-        ab_nb_total=("nombre_jours", "count"),
-        ab_jours_total=("nombre_jours", "sum"),
-    ).reset_index()
+    abs_agg = (
+        abs_.groupby("matricule")
+        .agg(
+            ab_nb_total=("nombre_jours", "count"),
+            ab_jours_total=("nombre_jours", "sum"),
+        )
+        .reset_index()
+    )
 
-    eva_agg = eva.groupby("matricule").agg(
-        ev_note_n1_moy=("note_n1", "mean"),
-        ev_auto_moy=("auto_evaluation", "mean"),
-    ).reset_index()
+    eva_agg = (
+        eva.groupby("matricule")
+        .agg(
+            ev_note_n1_moy=("note_n1", "mean"),
+            ev_auto_moy=("auto_evaluation", "mean"),
+        )
+        .reset_index()
+    )
     eva_agg["ev_ecart_moy"] = eva_agg["ev_note_n1_moy"] - eva_agg["ev_auto_moy"]
 
-    cg_agg = cg.groupby("matricule").agg(
-        cg_nb_total=("nb_jours", "count"),
-        cg_jours_total=("nb_jours", "sum"),
-    ).reset_index()
+    cg_agg = (
+        cg.groupby("matricule")
+        .agg(
+            cg_nb_total=("nb_jours", "count"),
+            cg_jours_total=("nb_jours", "sum"),
+        )
+        .reset_index()
+    )
 
     df = emp.merge(abs_agg, on="matricule", how="left")
     df = df.merge(eva_agg, on="matricule", how="left")
@@ -151,11 +169,25 @@ def load_data_from_csv():
 def prepare_features(df: pd.DataFrame, target: str):
     """Prépare X et y proprement."""
     drop_cols = [
-        "matricule", "prenom", "nom_naissance", "date_naissance", "date_entree",
-        "attrition", "attrition_psy", "ville_residence", "poste",
-        "hier_pole", "hier_direction", "hier_departement", "hier_division",
-        "hier_service", "hier_reseau_siege", "type_contrat",
-        "qualification", "classification", "echelon",
+        "matricule",
+        "prenom",
+        "nom_naissance",
+        "date_naissance",
+        "date_entree",
+        "attrition",
+        "attrition_psy",
+        "ville_residence",
+        "poste",
+        "hier_pole",
+        "hier_direction",
+        "hier_departement",
+        "hier_division",
+        "hier_service",
+        "hier_reseau_siege",
+        "type_contrat",
+        "qualification",
+        "classification",
+        "echelon",
     ]
 
     y_col = "attrition_psy" if target == "psy" else "attrition"
@@ -183,24 +215,22 @@ def evaluate_proper_split(model, X, y, test_size=0.25):
     Évaluation sur jeu de test séparé (jamais vu pendant l'entraînement).
     C'est la méthode de base — OBLIGATOIRE.
     """
-    print("\n" + "─"*60)
+    print("\n" + "─" * 60)
     print("📊 MÉTHODE 1 — Train/Test Split Propre (75%/25%)")
-    print("─"*60)
+    print("─" * 60)
 
-    X_tr, X_te, y_tr, y_te = train_test_split(
-        X, y, test_size=test_size, stratify=y, random_state=42
-    )
+    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=test_size, stratify=y, random_state=42)
 
     model.fit(X_tr, y_tr)
     y_prob = model.predict_proba(X_te)[:, 1]
     y_pred = (y_prob >= 0.5).astype(int)
 
-    auc   = roc_auc_score(y_te, y_prob)
-    f1    = f1_score(y_te, y_pred, zero_division=0)
-    prec  = precision_score(y_te, y_pred, zero_division=0)
-    rec   = recall_score(y_te, y_pred, zero_division=0)
+    auc = roc_auc_score(y_te, y_prob)
+    f1 = f1_score(y_te, y_pred, zero_division=0)
+    prec = precision_score(y_te, y_pred, zero_division=0)
+    rec = recall_score(y_te, y_pred, zero_division=0)
     brier = brier_score_loss(y_te, y_prob)
-    ap    = average_precision_score(y_te, y_prob)
+    ap = average_precision_score(y_te, y_prob)
 
     # Baseline naïve : toujours prédire la classe majoritaire
     dummy = DummyClassifier(strategy="most_frequent")
@@ -217,11 +247,19 @@ def evaluate_proper_split(model, X, y, test_size=0.25):
     print(f"\n  Gain vs baseline  : +{(auc-0.5)*100:.1f}% AUC | +{(f1-dummy_f1)*100:.1f}pp F1")
 
     print(f"\n  Rapport de classification :")
-    print(classification_report(y_te, y_pred,
-          target_names=["Non-risque", "À risque"], zero_division=0))
+    print(classification_report(y_te, y_pred, target_names=["Non-risque", "À risque"], zero_division=0))
 
-    return {"auc": auc, "f1": f1, "precision": prec, "recall": rec,
-            "brier": brier, "ap": ap, "X_te": X_te, "y_te": y_te, "y_prob": y_prob}
+    return {
+        "auc": auc,
+        "f1": f1,
+        "precision": prec,
+        "recall": rec,
+        "brier": brier,
+        "ap": ap,
+        "X_te": X_te,
+        "y_te": y_te,
+        "y_prob": y_prob,
+    }
 
 
 # ═══ Méthode 2 : Cross-validation avec intervalles de confiance ═════
@@ -230,24 +268,27 @@ def evaluate_crossval(model, X, y, n_splits=5):
     Cross-validation stratifiée : donne un intervalle de confiance sur les métriques.
     Si l'écart-type est grand → le modèle est instable.
     """
-    print("\n" + "─"*60)
+    print("\n" + "─" * 60)
     print(f"📊 MÉTHODE 2 — Cross-Validation Stratifiée ({n_splits} folds)")
-    print("─"*60)
+    print("─" * 60)
 
     cv = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
     scores = cross_validate(
-        model, X, y, cv=cv,
+        model,
+        X,
+        y,
+        cv=cv,
         scoring=["roc_auc", "f1", "precision", "recall", "average_precision"],
         return_train_score=True,
         n_jobs=-1,
     )
 
     metrics = {
-        "AUC-ROC":    ("test_roc_auc",           "train_roc_auc"),
-        "F1":         ("test_f1",                "train_f1"),
-        "Precision":  ("test_precision",         "train_precision"),
-        "Recall":     ("test_recall",            "train_recall"),
-        "Avg Prec":   ("test_average_precision", None),
+        "AUC-ROC": ("test_roc_auc", "train_roc_auc"),
+        "F1": ("test_f1", "train_f1"),
+        "Precision": ("test_precision", "train_precision"),
+        "Recall": ("test_recall", "train_recall"),
+        "Avg Prec": ("test_average_precision", None),
     }
 
     print(f"\n  {'Métrique':<14} {'Test (moy±std)':<22} {'Train (moy)':<16} {'Overfitting'}")
@@ -264,7 +305,9 @@ def evaluate_crossval(model, X, y, n_splits=5):
         else:
             print(f"  {name:<14} {m:.3f} ± {s:.3f}")
 
-    print(f"\n  ℹ️  Stabilité (std) : {'✅ Stable' if scores['test_roc_auc'].std() < 0.03 else '⚠️  Instable — variance élevée entre folds'}")
+    print(
+        f"\n  ℹ️  Stabilité (std) : {'✅ Stable' if scores['test_roc_auc'].std() < 0.03 else '⚠️  Instable — variance élevée entre folds'}"
+    )
 
     return scores
 
@@ -275,9 +318,9 @@ def evaluate_bootstrap(model, X, y, n_bootstrap=200):
     Bootstrap : rééchantillonne les données N fois pour mesurer la variabilité
     réelle des métriques. Plus fiable que la CV sur petits jeux.
     """
-    print("\n" + "─"*60)
+    print("\n" + "─" * 60)
     print(f"📊 MÉTHODE 3 — Bootstrap ({n_bootstrap} itérations)")
-    print("─"*60)
+    print("─" * 60)
 
     # Entraîner une fois sur tout
     model.fit(X, y)
@@ -313,14 +356,13 @@ def evaluate_bootstrap(model, X, y, n_bootstrap=200):
             continue
 
     def ci(vals, p=95):
-        lo = np.percentile(vals, (100-p)/2)
-        hi = np.percentile(vals, 100-(100-p)/2)
+        lo = np.percentile(vals, (100 - p) / 2)
+        hi = np.percentile(vals, 100 - (100 - p) / 2)
         return np.mean(vals), lo, hi
 
     print(f"\n  {'Métrique':<14} {'Moyenne':<10} {'IC 95%'}")
     print(f"  {'─'*14} {'─'*10} {'─'*20}")
-    for name, vals in [("AUC-ROC", aucs), ("F1", f1s),
-                        ("Precision", precs), ("Recall", recs)]:
+    for name, vals in [("AUC-ROC", aucs), ("F1", f1s), ("Precision", precs), ("Recall", recs)]:
         m, lo, hi = ci(vals)
         width = hi - lo
         stability = "✅" if width < 0.08 else "⚠️"
@@ -336,9 +378,9 @@ def evaluate_calibration(model, X, y):
     Vérifie si les probabilités sont bien calibrées :
     score_psy=0.80 doit correspondre à ~80% de vrais positifs.
     """
-    print("\n" + "─"*60)
+    print("\n" + "─" * 60)
     print("📊 MÉTHODE 4 — Calibration des Probabilités")
-    print("─"*60)
+    print("─" * 60)
 
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, stratify=y, random_state=42)
     model.fit(X_tr, y_tr)
@@ -374,9 +416,9 @@ def evaluate_threshold(model, X, y):
     Trouve le seuil de décision optimal selon différents critères métier.
     Crucial pour un système RPS : faux négatifs (manquer un risque) coûtent cher.
     """
-    print("\n" + "─"*60)
+    print("\n" + "─" * 60)
     print("📊 MÉTHODE 5 — Analyse du Seuil de Décision")
-    print("─"*60)
+    print("─" * 60)
 
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, stratify=y, random_state=42)
     model.fit(X_tr, y_tr)
@@ -390,8 +432,7 @@ def evaluate_threshold(model, X, y):
     youden_thr = thresholds[youden_idx]
 
     # F1-optimal
-    f1_scores = [f1_score(y_te, (y_prob >= t).astype(int), zero_division=0)
-                 for t in thresholds]
+    f1_scores = [f1_score(y_te, (y_prob >= t).astype(int), zero_division=0) for t in thresholds]
     f1_idx = np.argmax(f1_scores)
     f1_thr = thresholds[f1_idx]
 
@@ -429,9 +470,9 @@ def evaluate_threshold(model, X, y):
 # ═══ Méthode 6 : Matrice de confusion enrichie ══════════════════════
 def evaluate_confusion_matrix(model, X, y, threshold=0.5):
     """Analyse détaillée des erreurs."""
-    print("\n" + "─"*60)
+    print("\n" + "─" * 60)
     print("📊 MÉTHODE 6 — Matrice de Confusion Enrichie")
-    print("─"*60)
+    print("─" * 60)
 
     X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, stratify=y, random_state=42)
     model.fit(X_tr, y_tr)
@@ -447,7 +488,9 @@ def evaluate_confusion_matrix(model, X, y, threshold=0.5):
     print(f"  Réel À-Risque     FN={fn:>5} ({fn/total*100:.1f}%) ← MANQUÉ    TP={tp:>5} ({tp/total*100:.1f}%)")
     print(f"\n  ⚠️  Faux Négatifs (FN={fn}) = employés à risque NON détectés")
     print(f"  📢  Faux Positifs (FP={fp}) = alertes inutiles envoyées aux RH")
-    print(f"\n  Taux FN : {fn/(fn+tp)*100:.1f}%  →  {'✅ Acceptable' if fn/(fn+tp) < 0.20 else '❌ Trop élevé — ajuster le seuil'}")
+    print(
+        f"\n  Taux FN : {fn/(fn+tp)*100:.1f}%  →  {'✅ Acceptable' if fn/(fn+tp) < 0.20 else '❌ Trop élevé — ajuster le seuil'}"
+    )
 
 
 # ═══ Chargement du modèle existant ════════════════════════════════════
@@ -465,17 +508,16 @@ def load_saved_model(target: str):
 # ═══ Main ══════════════════════════════════════════════════════════════
 def main():
     parser = argparse.ArgumentParser(description="Évaluation fiable du modèle RPS")
-    parser.add_argument("--target", choices=["psy", "attrition"], default="psy",
-                        help="Cible : 'psy' (risque psycho) ou 'attrition'")
-    parser.add_argument("--bootstrap", type=int, default=200,
-                        help="Nombre d'itérations bootstrap (défaut 200)")
-    parser.add_argument("--show-plots", action="store_true",
-                        help="Affiche les graphiques matplotlib")
+    parser.add_argument(
+        "--target", choices=["psy", "attrition"], default="psy", help="Cible : 'psy' (risque psycho) ou 'attrition'"
+    )
+    parser.add_argument("--bootstrap", type=int, default=200, help="Nombre d'itérations bootstrap (défaut 200)")
+    parser.add_argument("--show-plots", action="store_true", help="Affiche les graphiques matplotlib")
     args = parser.parse_args()
 
-    print("\n" + "═"*60)
+    print("\n" + "═" * 60)
     print(f"  ÉVALUATION MODÈLE RPS — Cible : {args.target.upper()}")
-    print("═"*60)
+    print("═" * 60)
 
     # 1. Charger les données
     print("\n[1/2] Chargement des données...")
@@ -489,27 +531,25 @@ def main():
     if model is None:
         print("  → Création d'un RandomForest de référence...")
         from sklearn.ensemble import RandomForestClassifier
-        model = RandomForestClassifier(
-            n_estimators=100, class_weight="balanced",
-            random_state=42, n_jobs=-1
-        )
+
+        model = RandomForestClassifier(n_estimators=100, class_weight="balanced", random_state=42, n_jobs=-1)
 
     # 3. Lancer toutes les évaluations
-    results_split   = evaluate_proper_split(model, X.copy(), y.copy())
-    results_cv      = evaluate_crossval(model, X.copy(), y.copy())
-    results_boot    = evaluate_bootstrap(model, X.copy(), y.copy(), args.bootstrap)
-    brier           = evaluate_calibration(model, X.copy(), y.copy())
-    best_thr        = evaluate_threshold(model, X.copy(), y.copy())
+    results_split = evaluate_proper_split(model, X.copy(), y.copy())
+    results_cv = evaluate_crossval(model, X.copy(), y.copy())
+    results_boot = evaluate_bootstrap(model, X.copy(), y.copy(), args.bootstrap)
+    brier = evaluate_calibration(model, X.copy(), y.copy())
+    best_thr = evaluate_threshold(model, X.copy(), y.copy())
     evaluate_confusion_matrix(model, X.copy(), y.copy(), threshold=best_thr)
 
     # 4. Résumé final
-    print("\n" + "═"*60)
+    print("\n" + "═" * 60)
     print("  RÉSUMÉ — FIABILITÉ DU MODÈLE")
-    print("═"*60)
+    print("═" * 60)
 
     cv_auc_mean = results_cv["test_roc_auc"].mean()
-    cv_auc_std  = results_cv["test_roc_auc"].std()
-    split_auc   = results_split["auc"]
+    cv_auc_std = results_cv["test_roc_auc"].std()
+    split_auc = results_split["auc"]
     boot_auc_m, boot_auc_lo, boot_auc_hi = results_boot["auc"]
 
     print(f"\n  AUC-ROC (split)    : {split_auc:.3f}")

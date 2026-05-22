@@ -20,16 +20,18 @@ Architecture de séparation prédiction / entraînement :
 Les phases A et B partagent les données extraites mais sont indépendantes.
 Le nouveau champion n'est déployé qu'AU CYCLE SUIVANT (étape 1).
 """
-import os
-import sys
+
 import json
-import pickle
 import logging
+import os
+import pickle
+import sys
 from datetime import datetime, timedelta
 
-from airflow import DAG
 from airflow.operators.python import PythonOperator
 from airflow.utils.dates import days_ago
+
+from airflow import DAG
 
 # Ajouter src au path
 sys.path.insert(0, "/opt/airflow/src")
@@ -52,6 +54,7 @@ default_args = {
 # ════════════════════════════════════════════════════════
 def promote_candidate(**ctx):
     from utils.db_utils import promote_candidate_to_champion
+
     mois = ctx["ds"][:7]
     log.info(f"[T1] Promotion candidat → champion pour cycle {mois}")
     promote_candidate_to_champion(mois)
@@ -63,6 +66,7 @@ def promote_candidate(**ctx):
 # ════════════════════════════════════════════════════════
 def extract_data(**ctx):
     from utils.db_utils import extract_master_data
+
     mois = ctx["ds"][:7]
     log.info(f"[T2] Extraction données pour cycle {mois}")
     df = extract_master_data(mois)
@@ -85,10 +89,11 @@ def extract_data(**ctx):
 # (avant tout entraînement — anti data leakage)
 # ════════════════════════════════════════════════════════
 def predict_current(**ctx):
-    from utils.db_utils import get_current_champion, save_predictions, log_pipeline_run
+    from utils.db_utils import get_current_champion, log_pipeline_run, save_predictions
     from utils.mlflow_utils import get_production_model
+
+    from models.predict import get_high_risk_employees, predict_employees
     from preprocessing.pipeline import preprocess
-    from models.predict import predict_employees, get_high_risk_employees
 
     mois = ctx["ti"].xcom_pull(key="mois_cycle")
     master_path = ctx["ti"].xcom_pull(key="master_path")
@@ -121,11 +126,12 @@ def predict_current(**ctx):
     except Exception as e:
         log.warning(f"[T3] Artifacts non trouvés ou erreur ({e}) — fit rapide pour inférence")
         X, y_att, y_psy, arts = preprocess(df, fit=True)
-    
+
     log.info(f"[T3] Données prêtes pour prédiction: {X.shape}")
 
     # Prédictions
     from models.predict import predict_employees
+
     df_pred = predict_employees(model_att, model_psy, X, df)
 
     # Sauvegarder prédictions en DB
@@ -142,24 +148,26 @@ def predict_current(**ctx):
     ctx["ti"].xcom_push(key="n_high_risk", value=len(high_risk))
 
     # Log pipeline run
-    log_pipeline_run({
-        "mois_cycle": mois,
-        "phase": "prediction",
-        "status": "success",
-        "n_employees": len(df_pred),
-        "n_high_risk": len(high_risk),
-        "champion_before": champion_info.get("model_name", "none"),
-    })
+    log_pipeline_run(
+        {
+            "mois_cycle": mois,
+            "phase": "prediction",
+            "status": "success",
+            "n_employees": len(df_pred),
+            "n_high_risk": len(high_risk),
+            "champion_before": champion_info.get("model_name", "none"),
+        }
+    )
 
 
 # ════════════════════════════════════════════════════════
 # TASK 4 — Envoi des alertes email
 # ════════════════════════════════════════════════════════
 def send_alerts(**ctx):
-    from utils.email_utils import send_employee_alert, send_dept_alert
-    from utils.db_utils import log_alert
-    from models.predict import get_high_risk_employees, get_department_stats
-    from utils.db_utils import extract_master_data
+    from utils.db_utils import extract_master_data, log_alert
+    from utils.email_utils import send_dept_alert, send_employee_alert
+
+    from models.predict import get_department_stats, get_high_risk_employees
 
     mois = ctx["ti"].xcom_pull(key="mois_cycle")
     pred_path = ctx["ti"].xcom_pull(key="predictions_path")
@@ -181,9 +189,16 @@ def send_alerts(**ctx):
     champion_name = "champion"
     for _, emp in critiques.iterrows():
         send_employee_alert(emp.to_dict(), mois, champion_name, recipients)
-        log_alert({"mois_cycle": mois, "alert_type": "employee_risk",
-                   "matricule": emp["matricule"], "niveau_risque": emp["niveau_risque"],
-                   "score_risque": emp["score_psy"], "recipient": ",".join(recipients)})
+        log_alert(
+            {
+                "mois_cycle": mois,
+                "alert_type": "employee_risk",
+                "matricule": emp["matricule"],
+                "niveau_risque": emp["niveau_risque"],
+                "score_risque": emp["score_psy"],
+                "recipient": ",".join(recipients),
+            }
+        )
 
     # Alertes élevés (max 20 pour éviter spam)
     for _, emp in eleves.head(20).iterrows():
@@ -195,12 +210,14 @@ def send_alerts(**ctx):
         df_meta = pickle.load(f)
 
     from models.predict import get_department_stats
+
     dept_stats = get_department_stats(df_pred, df_meta)
     for _, dept in dept_stats[dept_stats["pct_haut_risque"] > 5].iterrows():
-        top5 = (df_pred[df_pred.get("unite_organisat", pd.Series()) == dept["unite_organisat"]]
-                .nlargest(5, "score_psy")
-                [["matricule", "poste", "score_psy", "niveau_risque"]]
-                .to_dict("records"))
+        top5 = (
+            df_pred[df_pred.get("unite_organisat", pd.Series()) == dept["unite_organisat"]]
+            .nlargest(5, "score_psy")[["matricule", "poste", "score_psy", "niveau_risque"]]
+            .to_dict("records")
+        )
         send_dept_alert(dept.to_dict(), top5, mois, recipients)
 
     log.info("[T4] ✅ Alertes envoyées")
@@ -210,8 +227,9 @@ def send_alerts(**ctx):
 # TASK 5 — Preprocessing pour entraînement
 # ════════════════════════════════════════════════════════
 def preprocess_for_training(**ctx):
-    from preprocessing.pipeline import preprocess
     from sklearn.model_selection import train_test_split
+
+    from preprocessing.pipeline import preprocess
 
     mois = ctx["ti"].xcom_pull(key="mois_cycle")
     master_path = ctx["ti"].xcom_pull(key="master_path")
@@ -224,12 +242,8 @@ def preprocess_for_training(**ctx):
 
     # Split temporel : train sur données passées, test sur données récentes
     # (les partants récents sont dans les dernières lignes)
-    X_tr_att, X_te_att, y_tr_att, y_te_att = train_test_split(
-        X, y_att, test_size=0.20, random_state=42, stratify=y_att
-    )
-    X_tr_psy, X_te_psy, y_tr_psy, y_te_psy = train_test_split(
-        X, y_psy, test_size=0.20, random_state=42, stratify=y_psy
-    )
+    X_tr_att, X_te_att, y_tr_att, y_te_att = train_test_split(X, y_att, test_size=0.20, random_state=42, stratify=y_att)
+    X_tr_psy, X_te_psy, y_tr_psy, y_te_psy = train_test_split(X, y_psy, test_size=0.20, random_state=42, stratify=y_psy)
 
     # Sauvegarder artifacts preprocessing (pour inférence future)
     arts_path = "/tmp/artifacts_current.pkl"
@@ -238,10 +252,14 @@ def preprocess_for_training(**ctx):
 
     # Sauvegarder splits
     splits = {
-        "X_tr_att": X_tr_att, "X_te_att": X_te_att,
-        "y_tr_att": y_tr_att, "y_te_att": y_te_att,
-        "X_tr_psy": X_tr_psy, "X_te_psy": X_te_psy,
-        "y_tr_psy": y_tr_psy, "y_te_psy": y_te_psy,
+        "X_tr_att": X_tr_att,
+        "X_te_att": X_te_att,
+        "y_tr_att": y_tr_att,
+        "y_te_att": y_te_att,
+        "X_tr_psy": X_tr_psy,
+        "X_te_psy": X_te_psy,
+        "y_tr_psy": y_tr_psy,
+        "y_te_psy": y_te_psy,
         "feature_names": artifacts["feature_names"],
     }
     splits_path = f"/tmp/splits_{mois}.pkl"
@@ -249,8 +267,10 @@ def preprocess_for_training(**ctx):
         pickle.dump(splits, f)
     ctx["ti"].xcom_push(key="splits_path", value=splits_path)
 
-    log.info(f"[T5] ✅ Train ATT: {len(y_tr_att)} | Test ATT: {len(y_te_att)} "
-             f"| Pos train: {y_tr_att.sum()} ({y_tr_att.mean()*100:.1f}%)")
+    log.info(
+        f"[T5] ✅ Train ATT: {len(y_tr_att)} | Test ATT: {len(y_te_att)} "
+        f"| Pos train: {y_tr_att.sum()} ({y_tr_att.mean()*100:.1f}%)"
+    )
 
 
 # ════════════════════════════════════════════════════════
@@ -267,8 +287,7 @@ def rag_retrieve(**ctx):
 
     log.info(f"[T6] RAG Attrition: {len(rag_att)} runs | PSY: {len(rag_psy)} runs")
     if rag_att:
-        log.info(f"[T6] Meilleure run passée: AUC={rag_att[0]['auc']:.4f} "
-                 f"modèle={rag_att[0]['model_name']}")
+        log.info(f"[T6] Meilleure run passée: AUC={rag_att[0]['auc']:.4f} " f"modèle={rag_att[0]['model_name']}")
 
     rag_path = f"/tmp/rag_{mois}.pkl"
     with open(rag_path, "wb") as f:
@@ -280,8 +299,9 @@ def rag_retrieve(**ctx):
 # TASK 7 — Entraînement des modèles
 # ════════════════════════════════════════════════════════
 def train_models(**ctx):
-    from models.train import train_all_models
     from utils.mlflow_utils import log_model_run
+
+    from models.train import train_all_models
 
     mois = ctx["ti"].xcom_pull(key="mois_cycle")
     splits_path = ctx["ti"].xcom_pull(key="splits_path")
@@ -314,8 +334,7 @@ def train_models(**ctx):
         run_id = log_model_run(
             model=best_model,
             model_name=best_name,
-            metrics={k: v for k, v in best_metrics.items()
-                     if isinstance(v, (int, float))},
+            metrics={k: v for k, v in best_metrics.items() if isinstance(v, (int, float))},
             params={str(k): str(v) for k, v in best_params.items()},
             mois_cycle=mois,
             target=target,
@@ -341,8 +360,8 @@ def train_models(**ctx):
 # TASK 8 — Comparaison et enregistrement du candidat
 # ════════════════════════════════════════════════════════
 def compare_and_register(**ctx):
-    from utils.db_utils import save_champion, get_current_champion
-    from utils.mlflow_utils import register_champion, MODEL_NAME_ATT, MODEL_NAME_PSY
+    from utils.db_utils import get_current_champion, save_champion
+    from utils.mlflow_utils import MODEL_NAME_ATT, MODEL_NAME_PSY, register_champion
 
     mois = ctx["ti"].xcom_pull(key="mois_cycle")
     models_path = ctx["ti"].xcom_pull(key="models_path")
@@ -378,8 +397,7 @@ def compare_and_register(**ctx):
             }
             save_champion(champion_info)
             new_champions.append(champion_info)
-            log.info(f"[T8] ✅ Nouveau candidat enregistré: {data['best_name']} "
-                     f"(sera déployé au prochain cycle)")
+            log.info(f"[T8] ✅ Nouveau candidat enregistré: {data['best_name']} " f"(sera déployé au prochain cycle)")
         else:
             log.info(f"[T8] Champion actuel maintenu ({cur_auc:.4f} >= {new_auc:.4f})")
 
@@ -422,10 +440,10 @@ def signal_dashboard_update(**ctx):
     mois = ctx["ti"].xcom_pull(key="mois_cycle")
     n_high = ctx["ti"].xcom_pull(task_ids="predict_current", key="n_high_risk") or 0
 
-    signal = {"mois_cycle": mois, "updated_at": datetime.now().isoformat(),
-              "n_high_risk": n_high}
+    signal = {"mois_cycle": mois, "updated_at": datetime.now().isoformat(), "n_high_risk": n_high}
     signal_path = "/tmp/dashboard_signal.json"
     import json
+
     with open(signal_path, "w") as f:
         json.dump(signal, f)
     log.info(f"[T10] ✅ Dashboard signal écrit → {signal_path}")

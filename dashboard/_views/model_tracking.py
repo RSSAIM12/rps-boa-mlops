@@ -1,6 +1,6 @@
-import streamlit as st
-import pandas as pd
 import numpy as np
+import pandas as pd
+import streamlit as st
 from db_connector import fetch_model_champions
 
 # ── Palette ────────────────────────────────────────────────────────────────────
@@ -17,7 +17,8 @@ METRIC_COLORS = ["#15803D", BOA_BLUE, "#CA8A04"]
 df_models = fetch_model_champions()
 
 # ── Header Guide ──────────────────────────────────────────────────────────────
-st.markdown(f"""
+st.markdown(
+    f"""
 <div style="background: linear-gradient(135deg, #EFF6FF, #FFFBEB); border: 1px solid #BFDBFE; border-radius: 14px; padding: 18px; margin-bottom: 20px;">
 <div style="display: flex; gap: 14px;">
 <div style="width: 44px; height: 44px; border-radius: 12px; background: {BOA_BLUE}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
@@ -33,11 +34,15 @@ Le modèle <strong>"Champion"</strong> est celui actuellement utilisé pour gén
 </div>
 </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 # ── Handle empty data ─────────────────────────────────────────────────────────
 if df_models.empty:
-    st.info("ℹ️ Aucun modèle enregistré dans la base de données. Attendez la première exécution du pipeline d'entraînement MLOps.")
+    st.info(
+        "ℹ️ Aucun modèle enregistré dans la base de données. Attendez la première exécution du pipeline d'entraînement MLOps."
+    )
     st.stop()
 
 # ── Find champion model (statut = 'champion', otherwise latest) ───────────────
@@ -60,12 +65,31 @@ else:
 
 # ── Champion Card ─────────────────────────────────────────────────────────────
 metrics = [
-    { "label": "AUC-ROC", "val": champion_auc, "desc": "Capacité à distinguer les employés à risque des autres", "note": f"{'Excellent' if champion_auc >= 0.9 else 'Bon' if champion_auc >= 0.8 else 'Moyen'} ({int(champion_auc*100)}%)", "color": "#15803D" },
-    { "label": "F1-Score", "val": champion_f1, "desc": "Équilibre entre précision et détection des vrais risques", "note": f"{'Très bon' if champion_f1 >= 0.85 else 'Bon' if champion_f1 >= 0.75 else 'Moyen'} ({int(champion_f1*100)}%)", "color": BOA_BLUE },
-    { "label": "Rappel", "val": champion_recall, "desc": "Part des employés à risque réellement détectés par l'IA", "note": f"Détecte {int(champion_recall*10)}/10 risques", "color": "#CA8A04" },
+    {
+        "label": "AUC-ROC",
+        "val": champion_auc,
+        "desc": "Capacité à distinguer les employés à risque des autres",
+        "note": f"{'Excellent' if champion_auc >= 0.9 else 'Bon' if champion_auc >= 0.8 else 'Moyen'} ({int(champion_auc*100)}%)",
+        "color": "#15803D",
+    },
+    {
+        "label": "F1-Score",
+        "val": champion_f1,
+        "desc": "Équilibre entre précision et détection des vrais risques",
+        "note": f"{'Très bon' if champion_f1 >= 0.85 else 'Bon' if champion_f1 >= 0.75 else 'Moyen'} ({int(champion_f1*100)}%)",
+        "color": BOA_BLUE,
+    },
+    {
+        "label": "Rappel",
+        "val": champion_recall,
+        "desc": "Part des employés à risque réellement détectés par l'IA",
+        "note": f"Détecte {int(champion_recall*10)}/10 risques",
+        "color": "#CA8A04",
+    },
 ]
 
-st.markdown(f"""
+st.markdown(
+    f"""
 <div style="background: white; border-radius: 14px; padding: 22px; border: 2px solid {BOA_GOLD}40; box-shadow: 0 4px 16px rgba(201,168,76,0.12); margin-bottom: 4px;">
 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
 <div>
@@ -78,14 +102,17 @@ st.markdown(f"""
 </div>
 </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 # Metric cards — each rendered separately
 m_cols = st.columns(3, gap="small")
 for idx, m in enumerate(metrics):
     with m_cols[idx]:
-        val_pct = min(int(m['val'] * 100), 100)
-        st.markdown(f"""
+        val_pct = min(int(m["val"] * 100), 100)
+        st.markdown(
+            f"""
 <div style="background: #F8FAFC; border-radius: 12px; padding: 16px; margin-bottom: 18px;">
 <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
 <span style="font-size: 12px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.05em;">{m['label']}</span>
@@ -97,13 +124,19 @@ for idx, m in enumerate(metrics):
 <p style="margin: 4px 0 0; font-size: 11px; color: #64748B;">{m['desc']}</p>
 <span style="display: inline-block; margin-top: 6px; background: #F0FDF4; color: #15803D; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px;">{m['note']}</span>
 </div>
-""", unsafe_allow_html=True)
+""",
+            unsafe_allow_html=True,
+        )
 
 # ── History Table — All models from the database ──────────────────────────────
-st.markdown("<h3 style='font-size: 15px; font-weight: 700; color: #0F172A; margin-bottom: 14px;'>Historique des versions — Évolution de la performance</h3>", unsafe_allow_html=True)
+st.markdown(
+    "<h3 style='font-size: 15px; font-weight: 700; color: #0F172A; margin-bottom: 14px;'>Historique des versions — Évolution de la performance</h3>",
+    unsafe_allow_html=True,
+)
 
 # Table header
-st.markdown("""
+st.markdown(
+    """
 <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 0.8fr; gap: 0; padding: 10px 14px; background: #F8FAFC; border-bottom: 1px solid #F1F5F9; border-radius: 14px 14px 0 0;">
 <span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Modèle</span>
 <span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Cycle</span>
@@ -113,7 +146,9 @@ st.markdown("""
 <span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Target</span>
 <span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Statut</span>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 # Each row individually from database
 for i, (_, m) in enumerate(df_models.iterrows()):
@@ -144,7 +179,8 @@ for i, (_, m) in enumerate(df_models.iterrows()):
 </div>
 """
 
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 0.8fr; gap: 0; padding: 12px 14px; background: {bg}; border-bottom: 1px solid #F8FAFC; align-items: center;">
 <span style="font-family: monospace; font-size: 13px; font-weight: 700; color: {BOA_BLUE};">{model_name}</span>
 <span style="font-size: 13px; color: #64748B;">{cycle}</span>
@@ -154,39 +190,64 @@ for i, (_, m) in enumerate(df_models.iterrows()):
 {status_label}
 </span>
 </div>
-""", unsafe_allow_html=True)
+""",
+        unsafe_allow_html=True,
+    )
 
 # ── Performance comparison chart ──────────────────────────────────────────────
 if len(df_models) >= 2:
     import plotly.graph_objects as go
+
     st.markdown("<br>", unsafe_allow_html=True)
-    st.markdown("<h3 style='font-size: 15px; font-weight: 700; color: #0F172A; margin-bottom: 14px;'>Évolution des métriques de performance</h3>", unsafe_allow_html=True)
+    st.markdown(
+        "<h3 style='font-size: 15px; font-weight: 700; color: #0F172A; margin-bottom: 14px;'>Évolution des métriques de performance</h3>",
+        unsafe_allow_html=True,
+    )
 
     df_chart = df_models.sort_values("created_at", ascending=True).copy()
     labels = df_chart["model_name"].astype(str).tolist()
 
     fig = go.Figure()
-    fig.add_trace(go.Scatter(x=labels, y=(df_chart["auc_roc"]*100).round(1),
-        name="AUC-ROC", mode="lines+markers",
-        line=dict(color="#15803D", width=2.5), marker=dict(size=8)))
-    fig.add_trace(go.Scatter(x=labels, y=(df_chart["f1_score"]*100).round(1),
-        name="F1-Score", mode="lines+markers",
-        line=dict(color=BOA_BLUE, width=2.5), marker=dict(size=8)))
-    fig.add_trace(go.Scatter(x=labels, y=(df_chart["recall"]*100).round(1),
-        name="Rappel", mode="lines+markers",
-        line=dict(color="#CA8A04", width=2.5), marker=dict(size=8)))
+    fig.add_trace(
+        go.Scatter(
+            x=labels,
+            y=(df_chart["auc_roc"] * 100).round(1),
+            name="AUC-ROC",
+            mode="lines+markers",
+            line=dict(color="#15803D", width=2.5),
+            marker=dict(size=8),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=labels,
+            y=(df_chart["f1_score"] * 100).round(1),
+            name="F1-Score",
+            mode="lines+markers",
+            line=dict(color=BOA_BLUE, width=2.5),
+            marker=dict(size=8),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=labels,
+            y=(df_chart["recall"] * 100).round(1),
+            name="Rappel",
+            mode="lines+markers",
+            line=dict(color="#CA8A04", width=2.5),
+            marker=dict(size=8),
+        )
+    )
 
-    y_min = min(
-        df_chart["auc_roc"].min(), df_chart["f1_score"].min(), df_chart["recall"].min()
-    ) * 100 - 5
+    y_min = min(df_chart["auc_roc"].min(), df_chart["f1_score"].min(), df_chart["recall"].min()) * 100 - 5
     fig.update_layout(
         height=220,
         margin=dict(l=20, r=20, t=10, b=20),
-        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter", color="#64748B"),
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
         xaxis=dict(showgrid=True, gridcolor="#F1F5F9", griddash="dot"),
-        yaxis=dict(showgrid=True, gridcolor="#F1F5F9", griddash="dot",
-                   range=[max(0, y_min), 100], ticksuffix="%"),
+        yaxis=dict(showgrid=True, gridcolor="#F1F5F9", griddash="dot", range=[max(0, y_min), 100], ticksuffix="%"),
     )
     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})

@@ -21,15 +21,16 @@ UTILISATION :
     python scripts/add_monthly_cycle.py --nb-mois 6
 """
 
-import os
-import sys
 import argparse
+import os
 import random
-from datetime import datetime, timedelta, date
-from dateutil.relativedelta import relativedelta
+import sys
+from datetime import date, datetime, timedelta
+
 import numpy as np
 import psycopg2
 import psycopg2.extras
+from dateutil.relativedelta import relativedelta
 
 # ═══ Config ════════════════════════════════════════════════════════════════
 DB_PARAMS = dict(
@@ -40,10 +41,7 @@ DB_PARAMS = dict(
     dbname=os.getenv("POSTGRES_DB", "rps_db"),
 )
 
-MODELS = [
-    "XGBoost", "LightGBM", "RandomForest", "GradientBoosting",
-    "LogisticRegression", "ExtraTrees", "AdaBoost"
-]
+MODELS = ["XGBoost", "LightGBM", "RandomForest", "GradientBoosting", "LogisticRegression", "ExtraTrees", "AdaBoost"]
 
 CAUSES_RISQUE = [
     "Hausse brutale de l'absentéisme imprévu, écarts significatifs de notation N1/N2, et épuisement probable des soldes de congés.",
@@ -53,6 +51,7 @@ CAUSES_RISQUE = [
     "Plafonnement de carrière : ancienneté élevée sans mobilité interne récente.",
     "Écart marqué entre auto-évaluation et notation managériale, sentiment d'injustice probable.",
 ]
+
 
 # ═══ Connection ════════════════════════════════════════════════════════════
 def get_conn():
@@ -106,23 +105,30 @@ def generate_predictions(matricules, mois_cycle, champion_model):
         pred_psy = 1 if niveau in ("Élevé", "Critique") else 0
         pred_attrition = 1 if score_attrition > 0.6 else 0
 
-        rows.append((
-            today, mois_cycle, mat,
-            score_attrition, score_psy,
-            pred_attrition, pred_psy,
-            niveau, champion_model,
-            f"run_{mois_cycle}_{random.randint(1000, 9999)}",
-            cause,
-        ))
+        rows.append(
+            (
+                today,
+                mois_cycle,
+                mat,
+                score_attrition,
+                score_psy,
+                pred_attrition,
+                pred_psy,
+                niveau,
+                champion_model,
+                f"run_{mois_cycle}_{random.randint(1000, 9999)}",
+                cause,
+            )
+        )
     return rows
 
 
 def generate_alerts(predictions, mois_cycle):
     """Crée une alerte pour chaque Critique/Élevé."""
     return [
-        (mois_cycle, "RPS_ALERT", p[2], "Direction RH", float(p[4]), p[7],
-         "rps-boa-alerts@bankofafrica.ma", "sent")
-        for p in predictions if p[7] in ("Élevé", "Critique")
+        (mois_cycle, "RPS_ALERT", p[2], "Direction RH", float(p[4]), p[7], "rps-boa-alerts@bankofafrica.ma", "sent")
+        for p in predictions
+        if p[7] in ("Élevé", "Critique")
     ]
 
 
@@ -131,18 +137,43 @@ def generate_pipeline_run(mois_cycle, n_emp, n_high):
     started = datetime.now() - timedelta(minutes=random.randint(8, 12))
     finished = started + timedelta(seconds=random.randint(420, 720))
     return [
-        (mois_cycle, "extract", "success",      n_emp, n_high, started, started + timedelta(seconds=15)),
-        (mois_cycle, "preprocess", "success",   n_emp, n_high, started + timedelta(seconds=15), started + timedelta(seconds=90)),
-        (mois_cycle, "train", "success",        n_emp, n_high, started + timedelta(seconds=90), started + timedelta(seconds=480)),
-        (mois_cycle, "predict", "success",      n_emp, n_high, started + timedelta(seconds=480), started + timedelta(seconds=540)),
-        (mois_cycle, "alerts", "success",       n_emp, n_high, started + timedelta(seconds=540), finished),
+        (mois_cycle, "extract", "success", n_emp, n_high, started, started + timedelta(seconds=15)),
+        (
+            mois_cycle,
+            "preprocess",
+            "success",
+            n_emp,
+            n_high,
+            started + timedelta(seconds=15),
+            started + timedelta(seconds=90),
+        ),
+        (
+            mois_cycle,
+            "train",
+            "success",
+            n_emp,
+            n_high,
+            started + timedelta(seconds=90),
+            started + timedelta(seconds=480),
+        ),
+        (
+            mois_cycle,
+            "predict",
+            "success",
+            n_emp,
+            n_high,
+            started + timedelta(seconds=480),
+            started + timedelta(seconds=540),
+        ),
+        (mois_cycle, "alerts", "success", n_emp, n_high, started + timedelta(seconds=540), finished),
     ]
 
 
 def generate_champion(mois_cycle, model_name):
     """Métriques du modèle champion du mois."""
     return (
-        mois_cycle, model_name,
+        mois_cycle,
+        model_name,
         round(random.uniform(0.88, 0.94), 4),  # auc_roc
         round(random.uniform(0.72, 0.82), 4),  # f1_score
         round(random.uniform(0.80, 0.90), 4),  # recall
@@ -172,13 +203,17 @@ def insert_all(conn, mois_cycle):
         cur.execute("DELETE FROM model_champions WHERE mois_cycle = %s;", (mois_cycle,))
 
         # 2. Predictions
-        psycopg2.extras.execute_values(cur, """
+        psycopg2.extras.execute_values(
+            cur,
+            """
             INSERT INTO predictions
             (run_date, mois_cycle, matricule, score_attrition, score_psy,
              prediction_attrition, prediction_psy, niveau_risque,
              model_champion, mlflow_run_id, cause_risque)
             VALUES %s
-        """, predictions)
+        """,
+            predictions,
+        )
         print(f"  ✅ {len(predictions)} prédictions insérées (Champion: {champion})")
         print(f"     • Faible: {sum(1 for p in predictions if p[7]=='Faible')}")
         print(f"     • Modéré: {sum(1 for p in predictions if p[7]=='Modéré')}")
@@ -187,28 +222,39 @@ def insert_all(conn, mois_cycle):
 
         # 3. Alerts
         if alerts:
-            psycopg2.extras.execute_values(cur, """
+            psycopg2.extras.execute_values(
+                cur,
+                """
                 INSERT INTO alerts_log
                 (mois_cycle, alert_type, matricule, departement, score_risque,
                  niveau_risque, recipient, status)
                 VALUES %s
-            """, alerts)
+            """,
+                alerts,
+            )
         print(f"  ✅ {len(alerts)} alertes générées")
 
         # 4. Pipeline runs
-        psycopg2.extras.execute_values(cur, """
+        psycopg2.extras.execute_values(
+            cur,
+            """
             INSERT INTO pipeline_runs
             (mois_cycle, phase, status, n_employees, n_high_risk, started_at, finished_at)
             VALUES %s
-        """, pipeline)
+        """,
+            pipeline,
+        )
         print(f"  ✅ 5 phases de pipeline tracées (succès)")
 
         # 5. Champion
-        cur.execute("""
+        cur.execute(
+            """
             INSERT INTO model_champions
             (mois_cycle, model_name, auc_roc, f1_score, recall, precision, statut)
             VALUES (%s, %s, %s, %s, %s, %s, %s)
-        """, champ_row)
+        """,
+            champ_row,
+        )
         print(f"  ✅ Modèle champion enregistré : AUC={champ_row[2]:.3f}, F1={champ_row[3]:.3f}")
 
     conn.commit()

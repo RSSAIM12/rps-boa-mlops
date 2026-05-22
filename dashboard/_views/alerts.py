@@ -1,12 +1,13 @@
-import streamlit as st
-import pandas as pd
 import os
+
+import pandas as pd
+import streamlit as st
 from db_connector import fetch_alerts_data
 
 # ── Palette ────────────────────────────────────────────────────────────────────
-RISK_COLORS = { "Critique": "#DC2626", "Élevé": "#EA580C", "Modéré": "#CA8A04", "Normal": "#16A34A" }
-RISK_BG     = { "Critique": "#FEF2F2", "Élevé": "#FFF7ED", "Modéré": "#FEFCE8", "Normal": "#F0FDF4" }
-RISK_BORDER = { "Critique": "#FECACA", "Élevé": "#FED7AA", "Modéré": "#FEF08A", "Normal": "#BBF7D0" }
+RISK_COLORS = {"Critique": "#DC2626", "Élevé": "#EA580C", "Modéré": "#CA8A04", "Normal": "#16A34A"}
+RISK_BG = {"Critique": "#FEF2F2", "Élevé": "#FFF7ED", "Modéré": "#FEFCE8", "Normal": "#F0FDF4"}
+RISK_BORDER = {"Critique": "#FECACA", "Élevé": "#FED7AA", "Modéré": "#FEF08A", "Normal": "#BBF7D0"}
 BOA_BLUE = "#003087"
 
 ICON_CLOCK = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>'
@@ -21,18 +22,24 @@ if "all_read" not in st.session_state:
 # ── Data ───────────────────────────────────────────────────────────────────────
 df = fetch_alerts_data()
 
+
 def get_risk_type(row):
     if "Niveau" in row and pd.notna(row.get("Niveau")):
         return row["Niveau"]
     score = row.get("Score", 0)
-    if score >= 85: return "Critique"
-    if score >= 70: return "Élevé"
-    if score >= 50: return "Modéré"
+    if score >= 85:
+        return "Critique"
+    if score >= 70:
+        return "Élevé"
+    if score >= 50:
+        return "Modéré"
     return "Normal"
+
 
 # ── Empty State ────────────────────────────────────────────────────────────────
 if df.empty:
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="text-align: center; padding: 60px 20px; color: #94A3B8;">
 <div style="width: 64px; height: 64px; border-radius: 50%; background: #F0FDF4; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
 {ICON_CHECK}
@@ -40,13 +47,18 @@ if df.empty:
 <p style="font-size: 16px; font-weight: 700; color: #374151; margin: 0 0 4px;">Aucune alerte active</p>
 <p style="font-size: 14px; margin: 0;">Toutes les alertes ont été traitées.</p>
 </div>
-""", unsafe_allow_html=True)
+""",
+        unsafe_allow_html=True,
+    )
     st.stop()
 
-visible_df = df[~df.apply(lambda r: str(r.get("Matricule", r.get("Alert ID", ""))) in st.session_state.dismissed_alerts, axis=1)]
+visible_df = df[
+    ~df.apply(lambda r: str(r.get("Matricule", r.get("Alert ID", ""))) in st.session_state.dismissed_alerts, axis=1)
+]
 
 if visible_df.empty:
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="text-align: center; padding: 60px 20px; color: #94A3B8;">
 <div style="width: 64px; height: 64px; border-radius: 50%; background: #F0FDF4; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">
 {ICON_CHECK}
@@ -54,25 +66,35 @@ if visible_df.empty:
 <p style="font-size: 16px; font-weight: 700; color: #374151; margin: 0 0 4px;">Toutes les alertes traitées ✓</p>
 <p style="font-size: 14px; margin: 0;">Aucune alerte restante dans ce cycle.</p>
 </div>
-""", unsafe_allow_html=True)
+""",
+        unsafe_allow_html=True,
+    )
     st.stop()
 
 # ── Header Badges ──────────────────────────────────────────────────────────────
 unread_count = len(visible_df[visible_df.apply(lambda r: get_risk_type(r) == "Critique", axis=1)])
-unread_badge = f'<span style="padding: 5px 14px; background: #FEF2F2; color: #DC2626; border-radius: 20px; font-size: 13px; font-weight: 700;">{unread_count} non lue(s)</span>' if unread_count > 0 and not st.session_state.all_read else ""
+unread_badge = (
+    f'<span style="padding: 5px 14px; background: #FEF2F2; color: #DC2626; border-radius: 20px; font-size: 13px; font-weight: 700;">{unread_count} non lue(s)</span>'
+    if unread_count > 0 and not st.session_state.all_read
+    else ""
+)
 
 badge_left, badge_right = st.columns([3, 1])
 with badge_left:
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="display: flex; gap: 10px; align-items: center;">
 {unread_badge}
 <span style="padding: 5px 14px; background: #F1F5F9; color: #64748B; border-radius: 20px; font-size: 13px;">{len(visible_df)} alerte(s) au total</span>
 </div>
-""", unsafe_allow_html=True)
+""",
+        unsafe_allow_html=True,
+    )
 with badge_right:
     if st.button("✓ Tout marquer comme lu", key="mark_all_read", use_container_width=True):
         st.session_state.all_read = True
         st.rerun()
+
 
 # ── Email send dialog ─────────────────────────────────────────────────────────
 @st.dialog("📧 Envoyer une Alerte par Email", width="large")
@@ -83,12 +105,15 @@ def send_alert_email_dialog(row_data):
     niveau = str(row_data.get("Niveau", get_risk_type(row_data)))
     cause = str(row_data.get("Cause", "Non spécifié"))
 
-    st.markdown(f"""
+    st.markdown(
+        f"""
     <div style="background:linear-gradient(135deg,#003087,#0050d0);border-radius:12px;padding:16px 18px;margin-bottom:16px;">
         <p style="margin:0;font-size:14px;font-weight:700;color:white;">Alerte Employé — {nom}</p>
         <p style="margin:4px 0 0;font-size:12px;color:rgba(255,255,255,0.7);">Matricule: {matricule} · Score: {score:.0f}/100 · Niveau: {niveau}</p>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
     default_email = st.session_state.get("alert_recipients", os.getenv("ALERT_RECIPIENTS", "rh@bankofafrica.ma"))
     default_subject = f"[RPS BOA] ⚠️ Alerte {niveau} — {nom} (ID: {matricule})"
@@ -169,13 +194,22 @@ for row_idx, (_, row) in enumerate(visible_df.iterrows()):
     is_new = risk_type == "Critique" and not st.session_state.all_read
     opacity = "1" if is_new else "0.85"
 
-    message = f"Score RPS critique détecté : {score:.0f}/100" if risk_type == "Critique" else f"Risque {risk_type.lower()} détecté : {score:.0f}/100"
-    nouveau_badge = f'<span style="background: {BOA_BLUE}; color: white; font-size: 10px; padding: 2px 8px; border-radius: 8px; font-weight: 700; letter-spacing: 0.04em;">NOUVEAU</span>' if is_new else ""
+    message = (
+        f"Score RPS critique détecté : {score:.0f}/100"
+        if risk_type == "Critique"
+        else f"Risque {risk_type.lower()} détecté : {score:.0f}/100"
+    )
+    nouveau_badge = (
+        f'<span style="background: {BOA_BLUE}; color: white; font-size: 10px; padding: 2px 8px; border-radius: 8px; font-weight: 700; letter-spacing: 0.04em;">NOUVEAU</span>'
+        if is_new
+        else ""
+    )
 
     card_col, actions_col = st.columns([6, 1])
 
     with card_col:
-        st.markdown(f"""
+        st.markdown(
+            f"""
 <div class="alert-card" style="border-left: 5px solid {color}; opacity: {opacity};">
 <div style="flex: 1;">
 <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
@@ -191,7 +225,9 @@ for row_idx, (_, row) in enumerate(visible_df.iterrows()):
 </p>
 </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+            unsafe_allow_html=True,
+        )
 
     with actions_col:
         alert_key = str(row.get("Matricule", row.get("Alert ID", row_idx)))

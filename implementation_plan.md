@@ -42,11 +42,11 @@ Le pipeline principal est défini dans `dags/rps_monthly_pipeline.py`. Il s'exé
    - Anti-overfitting.
    - Enregistrement des métriques (AUC-ROC, F1-Score, Recall) et des modèles dans **MLflow**.
 5. **`evaluate_and_promote`** : Compare le modèle nouvellement entraîné avec le "Champion" actuel en production. Si les métriques sont meilleures, le nouveau modèle devient le "Champion".
-6. **`predict_current`** : 
+6. **`predict_current`** :
    - Exécute le modèle Champion sur l'effectif actuel.
    - Génère les scores de risque, les probabilités, et identifie les causes (Top Features expliquant la prédiction).
    - Insère les résultats dans la table `predictions` de PostgreSQL.
-7. **`send_alerts`** : 
+7. **`send_alerts`** :
    - Envoi de notifications par email (via SMTP simulé/capturé) aux managers RH pour les employés classés à risque "Élevé" ou "Critique".
 
 ---
@@ -62,7 +62,7 @@ Le dashboard est accessible sur le port **8501**. Il est conçu avec un thème "
   - **Bar Chart (Siège vs Réseau)** : Comparaison des risques selon le lieu d'affectation.
   - **Line Chart (Évolution)** : Tendance mensuelle du score PSY.
   - **Horizontal Bar** : Top des causes/facteurs déclenchant les risques.
-  
+
 - **👥 Employés à Risque** :
   - Outil complet de gestion des employés.
   - **4 Filtres croisés** : Recherche par ID (Matricule), Recherche par Nom, Sélecteur Siège/Réseau, Sélecteur de niveau de risque.

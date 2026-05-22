@@ -156,10 +156,10 @@ streamlit run app.py
 
 ## 🔐 Sécurité & Confidentialité
 
-✅ **Accès sécurisé** par authentification  
-✅ **Rôles distincts** (Admin vs RH Manager)  
-✅ **Données confidentielles** protégées  
-✅ **SSL/HTTPS** en production  
+✅ **Accès sécurisé** par authentification
+✅ **Rôles distincts** (Admin vs RH Manager)
+✅ **Données confidentielles** protégées
+✅ **SSL/HTTPS** en production
 
 ⚠️ **Ne partagez PAS vos identifiants!**
 

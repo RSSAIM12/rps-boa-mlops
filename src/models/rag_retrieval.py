@@ -10,10 +10,11 @@ offrant des fonctionnalités supplémentaires :
   - Construction de grilles de recherche améliorées
   - Logging des insights RAG pour le dashboard
 """
-import os
-import sys
+
 import json
 import logging
+import os
+import sys
 from collections import Counter, defaultdict
 from typing import Any
 
@@ -38,6 +39,7 @@ def retrieve_best_runs(target: str, n_runs: int = 10) -> list:
     """
     try:
         from utils.mlflow_utils import rag_retrieve_best_params
+
         return rag_retrieve_best_params(target, n_runs)
     except ImportError:
         log.warning("[RAG] Impossible d'importer mlflow_utils — mode dégradé")

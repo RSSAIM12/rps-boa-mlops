@@ -1,10 +1,11 @@
 """
 predict.py — Inférence avec le modèle champion actuel
 """
+
 import os
+
 import numpy as np
 import pandas as pd
-
 
 RISK_LEVELS = [
     (0.80, "Critique"),
@@ -33,10 +34,11 @@ def predict_employees(
     """
     Génère les prédictions pour tous les employés.
     """
+
     def get_probs(model, X_data):
         if model is None:
             return np.zeros(len(X_data))
-        
+
         # S'assurer que les colonnes sont alignées si le modèle a feature_names_in_
         if hasattr(model, "feature_names_in_"):
             feats = list(model.feature_names_in_)
@@ -52,7 +54,7 @@ def predict_employees(
             if hasattr(model, "predict_proba"):
                 probs = model.predict_proba(X_input)
                 print(f"DEBUG: predict_proba output shape: {probs.shape}")
-                
+
                 if len(probs.shape) == 1:
                     # 1D array: likely already the positive class probability
                     return probs
@@ -62,7 +64,7 @@ def predict_employees(
                 else:
                     # Standard (n_samples, 2)
                     return probs[:, 1]
-                    
+
             elif hasattr(model, "decision_function"):
                 print("DEBUG: Using decision_function")
                 df = model.decision_function(X_input)
@@ -72,6 +74,7 @@ def predict_employees(
                 return model.predict(X_input).astype(float)
         except Exception as e:
             import traceback
+
             print(f"CRITICAL: Prediction failure: {e}")
             traceback.print_exc()
             return np.zeros(len(X_data))
@@ -101,7 +104,7 @@ def predict_employees(
 
     # Simulation de cause de risque (basée sur les scores et anomalies)
     df_pred["cause_risque"] = "Profil stable : Aucun signal d'alerte majeur détecté ce mois-ci."
-    
+
     # Critères pour risque élevé/critique
     mask_critique = df_pred["score_psy"] > 0.75
     df_pred.loc[mask_critique, "cause_risque"] = (
@@ -109,14 +112,14 @@ def predict_employees(
         "Facteurs détectés : Hausse brutale de l'absentéisme imprévu, "
         "écarts significatifs de notation N1/N2, et épuisement probable des soldes de congés."
     )
-    
+
     mask_eleve = (df_pred["score_psy"] > 0.50) & (df_pred["score_psy"] <= 0.75)
     df_pred.loc[mask_eleve, "cause_risque"] = (
         "RISQUE ÉLEVÉ : Signes de désengagement identifiés par l'IA. "
         "Points de vigilance : Multiplications des retards matinaux et "
         "stagnation des indicateurs de performance lors des derniers entretiens."
     )
-    
+
     mask_modere = (df_pred["score_psy"] > 0.25) & (df_pred["score_psy"] <= 0.50)
     df_pred.loc[mask_modere, "cause_risque"] = (
         "RISQUE MODÉRÉ : Vigilance recommandée. "
@@ -128,24 +131,21 @@ def predict_employees(
 
 def get_high_risk_employees(df_pred: pd.DataFrame, min_score: float = 0.6) -> pd.DataFrame:
     """Retourne les employés à risque élevé ou critique."""
-    return (df_pred[df_pred["score_psy"] >= min_score]
-            .sort_values("score_psy", ascending=False)
-            .reset_index(drop=True))
+    return df_pred[df_pred["score_psy"] >= min_score].sort_values("score_psy", ascending=False).reset_index(drop=True)
 
 
 def get_department_stats(df_pred: pd.DataFrame, df_meta: pd.DataFrame) -> pd.DataFrame:
     """Statistiques de risque par département."""
-    df_merged = df_pred.merge(
-        df_meta[["matricule", "unite_organisat", "niveau_pole"]],
-        on="matricule", how="left"
+    df_merged = df_pred.merge(df_meta[["matricule", "unite_organisat", "niveau_pole"]], on="matricule", how="left")
+    stats = (
+        df_merged.groupby("unite_organisat")
+        .agg(
+            nb_employes=("matricule", "count"),
+            score_psy_moy=("score_psy", "mean"),
+            score_attrition_moy=("score_attrition", "mean"),
+            nb_haut_risque=("prediction_psy", "sum"),
+        )
+        .reset_index()
     )
-    stats = df_merged.groupby("unite_organisat").agg(
-        nb_employes=("matricule", "count"),
-        score_psy_moy=("score_psy", "mean"),
-        score_attrition_moy=("score_attrition", "mean"),
-        nb_haut_risque=("prediction_psy", "sum"),
-    ).reset_index()
-    stats["pct_haut_risque"] = (
-        stats["nb_haut_risque"] / stats["nb_employes"] * 100
-    ).round(2)
+    stats["pct_haut_risque"] = (stats["nb_haut_risque"] / stats["nb_employes"] * 100).round(2)
     return stats.sort_values("score_psy_moy", ascending=False).reset_index(drop=True)

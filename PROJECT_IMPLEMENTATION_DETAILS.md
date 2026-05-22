@@ -380,11 +380,11 @@ TRANSLATIONS = {
         "app_title": "Système Intelligent RPS",
         "login": "Se connecter",
         "logout": "Déconnexion",
-        
+
         # Navigation
         "dashboard": "📊 Tableau de Bord",
         "employees_list": "👥 Liste des Employés",
-        
+
         # ... 180+ clés
     },
     "en": { /* English */ },
@@ -401,7 +401,7 @@ def translate(lang, key, *args, **kwargs):
     - lang: 'fr', 'en', ou 'ar'
     - key: clé de traduction
     - *args: pour format() Python style {}
-    
+
     Exemple:
         translate('fr', 'employees_count_response', 150)
         → "Il y a actuellement 150 employés suivis..."
@@ -469,7 +469,7 @@ if st.session_state.language == "ar":
     --boa-primary: #0033a0;        /* Bleu principal */
     --boa-primary-light: #1a4fce;  /* Bleu clair */
     --boa-primary-dark: #001b5c;  /* Bleu foncé */
-    
+
     /* Or BOA */
     --boa-accent: #c6a350;        /* Or accent */
     --boa-accent-light: #e0c278;  /* Or clair */
@@ -566,13 +566,13 @@ if st.session_state.language == "ar":
 # Injecté via HTML/JS dans Streamlit
 def render_floating_assistant():
     """Génère le HTML/CSS/JS du chatbot"""
-    
+
     # 1. Messages de salutation par langue
     greet = {...}
-    
+
     # 2. Questions rapides suggérées
     quick_q = {...}
-    
+
     # 3. Moteur de réponses (pattern matching)
     responses_js = """
     function getResponse(msg, lang) {
@@ -583,7 +583,7 @@ def render_floating_assistant():
         // ... autres patterns
     }
     """
-    
+
     # 4. Interface HTML complète
     assistant_html = f"""..."""
     st.markdown(assistant_html, unsafe_allow_html=True)
@@ -676,44 +676,44 @@ with DAG(
     catchup=False,
     tags=['rps', 'ml', 'monthly'],
 ) as dag:
-    
+
     # 1. Extract
     extract_data = PythonOperator(
         task_id='extract_from_sap',
         python_callable=extract_from_sap
     )
-    
+
     # 2. Transform
     transform_data = PythonOperator(
         task_id='transform_features',
         python_callable=transform_features
     )
-    
+
     # 3. Load
     load_data = PythonOperator(
         task_id='load_to_database',
         python_callable=load_to_database
     )
-    
+
     # 4. Train
     train_model = PythonOperator(
         task_id='train_model',
         python_callable=train_model
     )
-    
+
     # 5. Evaluate
     evaluate_model = PythonOperator(
         task_id='evaluate_model',
         python_callable=evaluate_model
     )
-    
+
     # 6. Alert (conditionnel)
     send_alerts = PythonOperator(
         task_id='send_alerts',
         python_callable=send_alerts,
         trigger_rule='all_done'
     )
-    
+
     # Ordre d'exécution
     extract_data >> transform_data >> load_data >> train_model >> evaluate_model >> send_alerts
 ```
@@ -838,13 +838,13 @@ FEATURES = [
     'poste_niveau',           # Niveau hiérarchique (1-5)
     'departement_encoded',    # Département (LabelEncoder)
     'pole_encoded',           # Pôle (Nord, Sud, Est, Ouest, etc.)
-    
+
     # Données personnelles
     'age',                    # Âge de l'employé
     'genre_encoded',          # M/F (LabelEncoder)
     'situation_encoded',      # Situation familiale
     'enfants',                # Nombre d'enfants
-    
+
     # Données calculées
     'score_age_risk',         # Interaction âge-risque
     'ratio_anciennete',       # Ancienneté normalisée
@@ -881,34 +881,34 @@ import mlflow
 
 def train_xgboost_model(X, y, params=None):
     """Entraîne un modèle XGBoost avec tracking MLflow"""
-    
+
     # Setup MLflow
     mlflow.set_experiment("BOA_RPS_XGBoost")
-    
+
     with mlflow.start_run():
         # Split données
         X_train, X_test, y_train, y_test = train_test_split(
             X, y, test_size=0.2, random_state=42, stratify=y
         )
-        
+
         # Log paramètres
         mlflow.log_params(params)
-        
+
         # Entraînement
         model = xgb.XGBClassifier(**params)
         model.fit(X_train, y_train)
-        
+
         # Prédictions
         y_pred = model.predict(X_test)
         y_proba = model.predict_proba(X_test)
-        
+
         # Métriques
         auc = roc_auc_score(y_test, y_proba, multi_class='ovr')
         mlflow.log_metric("auc_roc", auc)
-        
+
         # Enregistrement modèle
         mlflow.sklearn.log_model(model, "model")
-        
+
         return model, auc
 ```
 
@@ -961,7 +961,7 @@ params = {
 │    situation    │  │    │ features_...    │  │    │ model_used      │
 │    enfants      │  └───▶│ ...             │  └───▶│ ...             │
 │    etudes       │       └─────────────────┘       └─────────────────┘
-│    poste        │       
+│    poste        │
 │    pole         │       ┌─────────────────┐
 │    direction    │       │   MODEL_RUN     │
 │    departement  │       ├─────────────────┤
@@ -1055,7 +1055,7 @@ def fetch_overview_data():
     """Récupère les données pour le dashboard overview"""
     conn = get_connection()
     query = """
-        SELECT 
+        SELECT
             e.matricule,
             e.nom,
             e.prenom,
@@ -1241,10 +1241,10 @@ def test_model_training():
     """Test que le modèle s'entraîne sans erreur"""
     # Générer données fictives
     X, y = make_classification(n_samples=100, n_features=10, n_classes=4)
-    
+
     # Entraîner
     model, auc = train_xgboost_model(X, y)
-    
+
     # Assertions
     assert model is not None
     assert 0 <= auc <= 1

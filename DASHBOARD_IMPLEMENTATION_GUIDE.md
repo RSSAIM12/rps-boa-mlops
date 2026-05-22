@@ -196,7 +196,7 @@ get_translation('key_with_args', val) # Avec paramètres formatés
 ### Langues Supportées
 
 - 🇫🇷 **Français** (FR) - 180+ clés traduites
-- 🇬🇧 **English** (EN) - 180+ clés traduites  
+- 🇬🇧 **English** (EN) - 180+ clés traduites
 - 🇸🇦 **العربية** (AR) - 180+ clés traduites
 
 ---
@@ -441,11 +441,11 @@ Solution: Exécuter DAG Airflow une fois minimum
 
 ## 📜 Licence & Droits
 
-Propriété de Bank of Africa  
-Utilisation réservée au personnel autorisé  
+Propriété de Bank of Africa
+Utilisation réservée au personnel autorisé
 Confidentialité renforcée
 
 ---
 
-**Dernier mise à jour**: 28 avril 2026  
+**Dernier mise à jour**: 28 avril 2026
 **Status**: Production-Ready ✅

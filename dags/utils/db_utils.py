@@ -1,12 +1,14 @@
 """
 db_utils.py — Connexions et requêtes PostgreSQL pour le pipeline RPS BOA
 """
+
 import os
+from datetime import datetime
+
 import pandas as pd
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from sqlalchemy import create_engine, text
-from datetime import datetime
 
 
 def get_pg_conn():
@@ -157,21 +159,37 @@ def save_predictions(df_pred: pd.DataFrame, mois_cycle: str, model_name: str, ru
     df_pred["run_date"] = datetime.now().date()
     df_pred["model_champion"] = model_name
     df_pred["mlflow_run_id"] = run_id
-    cols = ["run_date","mois_cycle","matricule","score_attrition","score_psy",
-            "prediction_attrition","prediction_psy","niveau_risque","cause_risque",
-            "hier_pole","hier_direction","hier_departement","hier_division","hier_service","hier_type_uo",
-            "model_champion","mlflow_run_id"]
-    
+    cols = [
+        "run_date",
+        "mois_cycle",
+        "matricule",
+        "score_attrition",
+        "score_psy",
+        "prediction_attrition",
+        "prediction_psy",
+        "niveau_risque",
+        "cause_risque",
+        "hier_pole",
+        "hier_direction",
+        "hier_departement",
+        "hier_division",
+        "hier_service",
+        "hier_type_uo",
+        "model_champion",
+        "mlflow_run_id",
+    ]
+
     # Remplacer les NaN par None pour PostgreSQL
     df_pred = df_pred.where(pd.notnull(df_pred), None)
-    
+
     tuples = [tuple(x) for x in df_pred[cols].to_numpy()]
     insert_query = f"INSERT INTO predictions ({','.join(cols)}) VALUES %s"
     delete_query = "DELETE FROM predictions WHERE mois_cycle = %s"
-    
+
     conn = get_pg_conn()
     try:
         from psycopg2.extras import execute_values
+
         with conn.cursor() as cur:
             # Nettoyer les prédictions précédentes du même mois pour éviter les doublons
             cur.execute(delete_query, (mois_cycle,))
@@ -187,26 +205,38 @@ def save_champion(champion_info: dict):
     try:
         with conn.cursor() as cur:
             # 1. Retirer l'ancien champion candidate pour cette cible
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE model_champions SET statut='retired'
                 WHERE target=%s AND statut='champion'
-            """, (champion_info["target"],))
-            
+            """,
+                (champion_info["target"],),
+            )
+
             # 2. Insérer le nouveau
-            cur.execute("""
+            cur.execute(
+                """
                 INSERT INTO model_champions
                   (mois_cycle,model_name,mlflow_run_id,mlflow_model_uri,
                    auc_roc,f1_score,recall,precision,mcc,ks_stat,target,statut)
                 VALUES
                   (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-            """, (
-                champion_info["mois_cycle"], champion_info["model_name"],
-                champion_info["mlflow_run_id"], champion_info["mlflow_model_uri"],
-                champion_info["auc_roc"], champion_info["f1_score"],
-                champion_info["recall"], champion_info["precision"],
-                champion_info["mcc"], champion_info["ks_stat"],
-                champion_info["target"], champion_info["statut"]
-            ))
+            """,
+                (
+                    champion_info["mois_cycle"],
+                    champion_info["model_name"],
+                    champion_info["mlflow_run_id"],
+                    champion_info["mlflow_model_uri"],
+                    champion_info["auc_roc"],
+                    champion_info["f1_score"],
+                    champion_info["recall"],
+                    champion_info["precision"],
+                    champion_info["mcc"],
+                    champion_info["ks_stat"],
+                    champion_info["target"],
+                    champion_info["statut"],
+                ),
+            )
         conn.commit()
     finally:
         conn.close()
@@ -217,11 +247,14 @@ def get_current_champion(target: str) -> dict:
     conn = get_pg_conn()
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
-            cur.execute("""
+            cur.execute(
+                """
                 SELECT * FROM model_champions
                 WHERE target=%s AND statut='champion'
                 ORDER BY created_at DESC LIMIT 1
-            """, (target,))
+            """,
+                (target,),
+            )
             result = cur.fetchone()
         return dict(result) if result else None
     finally:
@@ -234,7 +267,8 @@ def promote_candidate_to_champion(mois_cycle: str):
     try:
         with conn.cursor() as cur:
             # 1. Archiver l'ancien champion s'il y a un nouveau candidat pour la même target
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE model_champions
                 SET statut='archived'
                 WHERE statut='champion'
@@ -242,14 +276,19 @@ def promote_candidate_to_champion(mois_cycle: str):
                       SELECT target FROM model_champions
                       WHERE statut='candidate' AND mois_cycle=%s
                   )
-            """, (mois_cycle,))
-            
+            """,
+                (mois_cycle,),
+            )
+
             # 2. Promouvoir le candidat du mois
-            cur.execute("""
+            cur.execute(
+                """
                 UPDATE model_champions
                 SET statut='champion', deployed_at=NOW()
                 WHERE statut='candidate' AND mois_cycle=%s
-            """, (mois_cycle,))
+            """,
+                (mois_cycle,),
+            )
         conn.commit()
     finally:
         conn.close()
@@ -259,16 +298,17 @@ def log_pipeline_run(run_metadata: dict):
     """Enregistre les métadonnées d'exécution du pipeline."""
     df = pd.DataFrame([run_metadata])
     df["started_at"] = datetime.now().isoformat()
-    
+
     # Remplacer les NaN par None
     df = df.where(pd.notnull(df), None)
     cols = list(df.columns)
     tuples = [tuple(x) for x in df[cols].to_numpy()]
     query = f"INSERT INTO pipeline_runs ({','.join(cols)}) VALUES %s"
-    
+
     conn = get_pg_conn()
     try:
         from psycopg2.extras import execute_values
+
         with conn.cursor() as cur:
             execute_values(cur, query, tuples)
         conn.commit()
@@ -279,16 +319,17 @@ def log_pipeline_run(run_metadata: dict):
 def log_alert(alert: dict):
     """Log une alerte envoyée."""
     df = pd.DataFrame([alert])
-    
+
     # Remplacer les NaN par None
     df = df.where(pd.notnull(df), None)
     cols = list(df.columns)
     tuples = [tuple(x) for x in df[cols].to_numpy()]
     query = f"INSERT INTO alerts_log ({','.join(cols)}) VALUES %s"
-    
+
     conn = get_pg_conn()
     try:
         from psycopg2.extras import execute_values
+
         with conn.cursor() as cur:
             execute_values(cur, query, tuples)
         conn.commit()

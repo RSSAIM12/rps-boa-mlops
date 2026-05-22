@@ -1,5 +1,5 @@
-import streamlit as st
 import pandas as pd
+import streamlit as st
 from db_connector import fetch_pipeline_runs
 
 # ── Palette ────────────────────────────────────────────────────────────────────
@@ -17,7 +17,10 @@ df_runs = fetch_pipeline_runs()
 # ── History Section Title ─────────────────────────────────────────────────────
 h_left, h_right = st.columns([4, 1])
 with h_left:
-    st.markdown('<h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #0F172A;">Historique des exécutions du pipeline</h3>', unsafe_allow_html=True)
+    st.markdown(
+        '<h3 style="margin: 0; font-size: 15px; font-weight: 700; color: #0F172A;">Historique des exécutions du pipeline</h3>',
+        unsafe_allow_html=True,
+    )
 with h_right:
     if st.button("🔄 Actualiser", key="refresh_pipeline", use_container_width=True):
         st.cache_data.clear()
@@ -25,7 +28,8 @@ with h_right:
 
 # ── Empty state ───────────────────────────────────────────────────────────────
 if df_runs.empty:
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="text-align: center; padding: 60px 20px; color: #94A3B8;">
 <div style="width: 64px; height: 64px; border-radius: 50%; background: #F1F5F9; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; font-size: 28px;">
 ⚙️
@@ -33,7 +37,9 @@ if df_runs.empty:
 <p style="font-size: 16px; font-weight: 700; color: #374151; margin: 0 0 4px;">Aucune exécution de pipeline enregistrée</p>
 <p style="font-size: 14px; margin: 0;">Les données apparaîtront après la première exécution du DAG Airflow.</p>
 </div>
-""", unsafe_allow_html=True)
+""",
+        unsafe_allow_html=True,
+    )
     st.stop()
 
 # ── KPI cards ─────────────────────────────────────────────────────────────────
@@ -43,7 +49,8 @@ n_failed = len(df_runs[df_runs["status"] == "failed"])
 n_running = len(df_runs[df_runs["status"] == "running"])
 success_rate = round(n_success / n_total_runs * 100, 1) if n_total_runs > 0 else 0
 
-st.markdown(f"""
+st.markdown(
+    f"""
 <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 20px;">
   <div style="background: white; border-radius: 12px; border: 1px solid #F1F5F9; box-shadow: 0 1px 4px rgba(0,48,135,.06); padding: 16px 20px;">
     <p style="margin: 0 0 4px; font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: .06em;">Total Exécutions</p>
@@ -62,10 +69,13 @@ st.markdown(f"""
     <p style="margin: 0; font-size: 28px; font-weight: 800; color: {'#16A34A' if success_rate >= 80 else '#CA8A04' if success_rate >= 50 else '#DC2626'};">{success_rate}%</p>
   </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 # ── Table Header ──────────────────────────────────────────────────────────────
-st.markdown("""
+st.markdown(
+    """
 <div style="display: grid; grid-template-columns: 0.6fr 0.8fr 0.7fr 0.6fr 0.6fr 0.6fr 0.8fr 0.9fr; gap: 0; padding: 10px 14px; background: #F8FAFC; border-bottom: 1px solid #F1F5F9; border-radius: 14px 14px 0 0;">
 <span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.05em;">ID</span>
 <span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.05em;">Cycle</span>
@@ -76,7 +86,9 @@ st.markdown("""
 <span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.05em;">Champion</span>
 <span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.05em;">Date</span>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 # ── Each row rendered individually from database ──────────────────────────────
 for i, (_, r) in enumerate(df_runs.iterrows()):
@@ -127,9 +139,12 @@ for i, (_, r) in enumerate(df_runs.iterrows()):
     else:
         dur_str = ""
 
-    dur_badge = f'<span style="font-size: 10px; color: #94A3B8; margin-left: 6px;">({dur_str})</span>' if dur_str else ""
+    dur_badge = (
+        f'<span style="font-size: 10px; color: #94A3B8; margin-left: 6px;">({dur_str})</span>' if dur_str else ""
+    )
 
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="display: grid; grid-template-columns: 0.6fr 0.8fr 0.7fr 0.6fr 0.6fr 0.6fr 0.8fr 0.9fr; gap: 0; padding: 12px 14px; background: {bg}; border-bottom: 1px solid #F8FAFC; align-items: center;">
 <span style="font-family: monospace; font-size: 11px; color: {BOA_BLUE}; font-weight: 700;">#{run_id}</span>
 <span style="font-size: 12px; color: #64748B; font-weight: 600;">{cycle}</span>
@@ -140,16 +155,21 @@ for i, (_, r) in enumerate(df_runs.iterrows()):
 <div style="font-family: monospace; font-size: 12px;">{champ_html}</div>
 <span style="font-size: 11px; color: #64748B;">{date_str}{dur_badge}</span>
 </div>
-""", unsafe_allow_html=True)
+""",
+        unsafe_allow_html=True,
+    )
 
     # Show error message if failed
     if status == "failed" and r.get("error_message"):
-        st.markdown(f"""
+        st.markdown(
+            f"""
 <div style="background: #FEF2F2; border: 1px solid #FECACA; border-radius: 0 0 10px 10px; padding: 10px 14px; margin-bottom: 4px; margin-top: -4px;">
 <p style="margin: 0; font-size: 11px; font-weight: 700; color: #DC2626;">Erreur :</p>
 <p style="margin: 2px 0 0; font-size: 11px; color: #7F1D1D; font-family: monospace; white-space: pre-wrap;">{str(r['error_message'])[:500]}</p>
 </div>
-""", unsafe_allow_html=True)
+""",
+            unsafe_allow_html=True,
+        )
 
 # ── Last Run Detail ───────────────────────────────────────────────────────────
 st.markdown("<br>", unsafe_allow_html=True)
@@ -164,7 +184,10 @@ else:
     last_date_str = str(last_date)
 
 status_icon = "✅" if last_status == "success" else ("❌" if last_status == "failed" else "⟳")
-st.markdown(f"<h3 style='font-size: 15px; font-weight: 700; color: #0F172A; margin-bottom: 14px;'>Détail du dernier run — {last_cycle} {status_icon}</h3>", unsafe_allow_html=True)
+st.markdown(
+    f"<h3 style='font-size: 15px; font-weight: 700; color: #0F172A; margin-bottom: 14px;'>Détail du dernier run — {last_cycle} {status_icon}</h3>",
+    unsafe_allow_html=True,
+)
 
 # Pipeline steps — standard MLOps phases
 PIPELINE_STEPS = [
@@ -201,7 +224,8 @@ for i, (step_name, step_desc) in enumerate(PIPELINE_STEPS):
         step_border = "#FEF08A"
         step_bg = "#FFFBEB"
 
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: #F8FAFC; border-radius: 10px; margin-bottom: 6px;">
 <div style="width: 28px; height: 28px; border-radius: 50%; background: {step_bg}; border: 2px solid {step_border}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
 {step_icon}
@@ -216,11 +240,14 @@ for i, (step_name, step_desc) in enumerate(PIPELINE_STEPS):
 </div>
 </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+        unsafe_allow_html=True,
+    )
 
 # Summary footer
 if n_emp_last > 0:
-    st.markdown(f"""
+    st.markdown(
+        f"""
 <div style="margin-top: 12px; padding: 14px 18px; background: #EFF6FF; border-radius: 12px; display: flex; justify-content: space-between; align-items: center;">
 <div>
 <span style="font-size: 13px; font-weight: 700; color: {BOA_BLUE};">Résumé de l'exécution</span>
@@ -240,4 +267,6 @@ if n_emp_last > 0:
 </div>
 </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+        unsafe_allow_html=True,
+    )

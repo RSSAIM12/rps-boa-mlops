@@ -17,28 +17,23 @@ TRANSLATIONS = {
         "password_label": "Mot de passe",
         "login_button": "Se connecter",
         "invalid_credentials": "Identifiant ou mot de passe incorrect",
-        
         # Roles
         "admin_role": "Administrateur Système",
         "hr_role": "Responsable Ressources Humaines",
-        
         # Sidebar
         "language": "Langue",
         "dark_mode": "Mode Sombre",
         "light_mode": "Mode Clair",
         "main_menu": "Menu Principal",
-        
         # Navigation - HR
         "dashboard": "📊 Tableau de Bord",
         "hierarchical_analysis": "🏢 Analyse Hiérarchique",
         "employees_list": "👥 Liste des Employés",
         "intelligent_assistant": "🤖 Assistant Intelligent",
-        
         # Navigation - Admin
         "pipeline_tracking": "🔄 Suivi Pipeline",
         "model_performance": "📈 Performance Modèles",
         "admin_settings": "⚙️ Paramètres & Rôles",
-        
         # Dashboard
         "risk_overview": "Vue d'ensemble des Risques",
         "total_employees": "Total Employés",
@@ -49,7 +44,6 @@ TRANSLATIONS = {
         "top_departments": "Top Départements à Risque",
         "data_loading_error": "Erreur de chargement des données",
         "ensure_pipeline_executed": "Assurez-vous que le pipeline Airflow a été exécuté au moins une fois.",
-        
         # Hierarchy
         "hierarchy_analysis": "Analyse Hiérarchique des Risques",
         "headquarters_vs_network": "Répartition Siège vs Réseau",
@@ -61,7 +55,6 @@ TRANSLATIONS = {
         "select_entity": "Sélectionner une Région/Pôle pour voir l'évolution :",
         "trend_label": "Tendance du Risque",
         "entity_details": "Détails par Entité",
-        
         # Employees
         "at_risk_employees": "Gestion des Employés à Risque",
         "search_filters": "🔍 Filtres de Recherche",
@@ -85,7 +78,6 @@ TRANSLATIONS = {
         "psychosocial_score": "Score Psychosocial",
         "identified_cause": "Cause identifiée",
         "analysis_ongoing": "Analyse multifactorielle en cours...",
-        
         # Assistant
         "intelligent_assistant": "Assistant Intelligent BOA",
         "assistant_description": "Posez vos questions sur la situation psychosociale de la banque. Je suis là pour vous aider à interpréter les données.",
@@ -95,13 +87,11 @@ TRANSLATIONS = {
         "high_risk_response": "Nous avons détecté {} employés en situation de risque élevé ou critique.",
         "top_department_response": "Le département le plus représenté dans les suivis est {}.",
         "general_response": "D'après les données actuelles, la tendance globale montre une stabilité du score moyen à {:.2f}. Souhaitez-vous voir le détail d'un pôle spécifique ?",
-        
         # Admin
         "pipeline_status": "Suivi Pipeline",
         "model_tracking": "Suivi des Modèles",
         "admin_config": "Paramètres & Rôles",
     },
-    
     "en": {
         # Common
         "app_title": "Intelligent RPS System",
@@ -114,28 +104,23 @@ TRANSLATIONS = {
         "password_label": "Password",
         "login_button": "Sign In",
         "invalid_credentials": "Invalid username or password",
-        
         # Roles
         "admin_role": "System Administrator",
         "hr_role": "Human Resources Manager",
-        
         # Sidebar
         "language": "Language",
         "dark_mode": "Dark Mode",
         "light_mode": "Light Mode",
         "main_menu": "Main Menu",
-        
         # Navigation - HR
         "dashboard": "📊 Dashboard",
         "hierarchical_analysis": "🏢 Hierarchical Analysis",
         "employees_list": "👥 Employee List",
         "intelligent_assistant": "🤖 Intelligent Assistant",
-        
         # Navigation - Admin
         "pipeline_tracking": "🔄 Pipeline Tracking",
         "model_performance": "📈 Model Performance",
         "admin_settings": "⚙️ Settings & Roles",
-        
         # Dashboard
         "risk_overview": "Risk Overview",
         "total_employees": "Total Employees",
@@ -146,7 +131,6 @@ TRANSLATIONS = {
         "top_departments": "Top At-Risk Departments",
         "data_loading_error": "Error loading data",
         "ensure_pipeline_executed": "Make sure the Airflow pipeline has been executed at least once.",
-        
         # Hierarchy
         "hierarchy_analysis": "Risk Hierarchical Analysis",
         "headquarters_vs_network": "Headquarters vs Network Distribution",
@@ -158,7 +142,6 @@ TRANSLATIONS = {
         "select_entity": "Select a Region/Pole to view evolution:",
         "trend_label": "Risk Trend",
         "entity_details": "Details by Entity",
-        
         # Employees
         "at_risk_employees": "Management of At-Risk Employees",
         "search_filters": "🔍 Search Filters",
@@ -182,7 +165,6 @@ TRANSLATIONS = {
         "psychosocial_score": "Psychosocial Score",
         "identified_cause": "Identified Cause",
         "analysis_ongoing": "Multi-factorial analysis in progress...",
-        
         # Assistant
         "intelligent_assistant": "BOA Intelligent Assistant",
         "assistant_description": "Ask questions about the bank's psychosocial situation. I'm here to help you interpret the data.",
@@ -192,13 +174,11 @@ TRANSLATIONS = {
         "high_risk_response": "We have detected {} employees in high or critical risk situations.",
         "top_department_response": "The most represented department in the monitoring is {}.",
         "general_response": "According to current data, the overall trend shows stability in the average score at {:.2f}. Would you like to see details for a specific pole?",
-        
         # Admin
         "pipeline_status": "Pipeline Status",
         "model_tracking": "Model Tracking",
         "admin_config": "Settings & Roles",
     },
-    
     "ar": {
         # Common
         "app_title": "نظام RPS الذكي",
@@ -211,28 +191,23 @@ TRANSLATIONS = {
         "password_label": "كلمة المرور",
         "login_button": "تسجيل الدخول",
         "invalid_credentials": "اسم مستخدم أو كلمة مرور غير صحيحة",
-        
         # Roles
         "admin_role": "مسؤول النظام",
         "hr_role": "مسؤول الموارد البشرية",
-        
         # Sidebar
         "language": "اللغة",
         "dark_mode": "الوضع الداكن",
         "light_mode": "الوضع الفاتح",
         "main_menu": "القائمة الرئيسية",
-        
         # Navigation - HR
         "dashboard": "📊 لوحة المعلومات",
         "hierarchical_analysis": "🏢 التحليل الهرمي",
         "employees_list": "👥 قائمة الموظفين",
         "intelligent_assistant": "🤖 المساعد الذكي",
-        
         # Navigation - Admin
         "pipeline_tracking": "🔄 تتبع خط الأنابيب",
         "model_performance": "📈 أداء النموذج",
         "admin_settings": "⚙️ الإعدادات والأدوار",
-        
         # Dashboard
         "risk_overview": "نظرة عامة على المخاطر",
         "total_employees": "إجمالي الموظفين",
@@ -243,7 +218,6 @@ TRANSLATIONS = {
         "top_departments": "أهم الأقسام المعرضة للخطر",
         "data_loading_error": "خطأ في تحميل البيانات",
         "ensure_pipeline_executed": "تأكد من تنفيذ خط أنابيب Airflow مرة واحدة على الأقل.",
-        
         # Hierarchy
         "hierarchy_analysis": "التحليل الهرمي للمخاطر",
         "headquarters_vs_network": "توزيع المقر مقابل الشبكة",
@@ -255,7 +229,6 @@ TRANSLATIONS = {
         "select_entity": "حدد منطقة / قطب لعرض التطور:",
         "trend_label": "اتجاه المخاطر",
         "entity_details": "التفاصيل حسب الكيان",
-        
         # Employees
         "at_risk_employees": "إدارة الموظفين المعرضين للخطر",
         "search_filters": "🔍 مرشحات البحث",
@@ -279,7 +252,6 @@ TRANSLATIONS = {
         "psychosocial_score": "درجة الحالة النفسية الاجتماعية",
         "identified_cause": "السبب المحدد",
         "analysis_ongoing": "التحليل المتعدد العوامل جارٍ...",
-        
         # Assistant
         "intelligent_assistant": "مساعد بنك أفريقيا الذكي",
         "assistant_description": "اطرح أسئلة حول الوضع النفسي الاجتماعي للبنك. أنا هنا لمساعدتك على تفسير البيانات.",
@@ -289,23 +261,24 @@ TRANSLATIONS = {
         "high_risk_response": "لقد اكتشفنا {} موظفين في حالات مخاطر عالية أو حرجة.",
         "top_department_response": "القسم الأكثر تمثيلاً في المراقبة هو {}.",
         "general_response": "وفقاً للبيانات الحالية، يظهر الاتجاه العام استقراراً في متوسط الدرجة عند {:.2f}. هل تود رؤية التفاصيل لقطب معين؟",
-        
         # Admin
         "pipeline_status": "حالة خط الأنابيب",
         "model_tracking": "تتبع النموذج",
         "admin_config": "الإعدادات والأدوار",
-    }
+    },
 }
+
 
 def get_locale(language_code: str) -> dict:
     """Get translations for a specific language"""
     return TRANSLATIONS.get(language_code, TRANSLATIONS["fr"])
 
+
 def translate(language_code: str, key: str, *args, **kwargs) -> str:
     """Translate a key to the specified language"""
     translations = get_locale(language_code)
     text = translations.get(key, key)
-    
+
     # Handle string formatting if args or kwargs provided
     if args or kwargs:
         try:

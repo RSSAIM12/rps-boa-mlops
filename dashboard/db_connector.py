@@ -1,18 +1,21 @@
 import os
-import pandas as pd
+
 import numpy as np
+import pandas as pd
 import psycopg2
 import streamlit as st
+
 
 # ── Connection (with auto-reconnect) ─────────────────────────────────────────
 def _get_conn_params():
     return dict(
-        host     = os.getenv("POSTGRES_HOST",     "postgres"),
-        port     = os.getenv("POSTGRES_PORT",     "5432"),
-        user     = os.getenv("POSTGRES_USER",     "rps_user"),
-        password = os.getenv("POSTGRES_PASSWORD", "rps_secure_2024"),
-        dbname   = os.getenv("POSTGRES_DB",       "rps_db"),
+        host=os.getenv("POSTGRES_HOST", "postgres"),
+        port=os.getenv("POSTGRES_PORT", "5432"),
+        user=os.getenv("POSTGRES_USER", "rps_user"),
+        password=os.getenv("POSTGRES_PASSWORD", "rps_secure_2024"),
+        dbname=os.getenv("POSTGRES_DB", "rps_db"),
     )
+
 
 @st.cache_resource
 def _get_connection():
@@ -24,6 +27,7 @@ def _get_connection():
     except Exception as e:
         print(f"[db_connector] Connection error: {e}")
         return None
+
 
 def _ensure_conn():
     """Get an active connection, reconnecting if necessary."""
@@ -46,6 +50,7 @@ def _ensure_conn():
             print(f"[db_connector] Reconnection error: {e}")
             return None
 
+
 def _run_query(query):
     """Execute a query and return a DataFrame, or empty DataFrame on error."""
     conn = _ensure_conn()
@@ -66,11 +71,13 @@ def _run_query(query):
             print(f"[db_connector] Retry failed: {e2}")
             return pd.DataFrame()
 
+
 # ── Overview (KPIs + charts) ──────────────────────────────────────────────────
 @st.cache_data(ttl=120)
 def fetch_overview_data():
     """Latest-cycle predictions joined with employee hierarchy."""
-    return _run_query("""
+    return _run_query(
+        """
         SELECT
             p.matricule,
             p.score_psy,
@@ -84,13 +91,16 @@ def fetch_overview_data():
         FROM predictions p
         JOIN employes e ON p.matricule = e.matricule
         WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
-    """)
+    """
+    )
+
 
 @st.cache_data(ttl=300)
 def fetch_population_thresholds():
     """Calcule les seuils adaptatifs (p75, p90) sur l'ensemble de la population
     pour identifier les valeurs anormalement élevées ou basses."""
-    return _run_query("""
+    return _run_query(
+        """
         WITH abs_stat AS (
             SELECT matricule,
                    COALESCE(SUM(nombre_jours), 0)    AS jours_abs,
@@ -122,7 +132,8 @@ def fetch_population_thresholds():
         FROM abs_stat
         FULL OUTER JOIN ev_stat USING (matricule)
         FULL OUTER JOIN cg_stat USING (matricule)
-    """)
+    """
+    )
 
 
 @st.cache_data(ttl=120)
@@ -130,7 +141,8 @@ def fetch_risk_vs_normal():
     """Pour chaque indicateur, calcule le % d'employés présentant le signal
     chez les AT-RISQUE vs chez les NORMAUX. Plus l'écart est grand, plus
     le signal est un VRAI déclencheur du risque."""
-    return _run_query("""
+    return _run_query(
+        """
         WITH last_cycle AS (
             SELECT matricule, niveau_risque
             FROM predictions
@@ -198,14 +210,16 @@ def fetch_risk_vs_normal():
             SUM(CASE WHEN at_risk=1 AND anciennete_ans>10 AND nb_formations=0 THEN 1 ELSE 0 END) AS r_pl,
             SUM(CASE WHEN at_risk=0 AND anciennete_ans>10 AND nb_formations=0 THEN 1 ELSE 0 END) AS n_pl
         FROM merged
-    """)
+    """
+    )
 
 
 @st.cache_data(ttl=120)
 def fetch_risk_drivers():
     """Pour chaque employé à risque (Élevé/Critique) du dernier cycle,
     récupère les indicateurs métier réels permettant de déduire les causes RPS."""
-    return _run_query("""
+    return _run_query(
+        """
         WITH risk_emp AS (
             SELECT matricule
             FROM predictions
@@ -257,13 +271,15 @@ def fetch_risk_drivers():
         LEFT JOIN cg_agg   c ON r.matricule = c.matricule
         LEFT JOIN form_agg f ON r.matricule = f.matricule
         LEFT JOIN employes emp ON r.matricule = emp.matricule
-    """)
+    """
+    )
 
 
 @st.cache_data(ttl=300)
 def fetch_risk_evolution():
     """Monthly average psychosocial risk score across all cycles."""
-    return _run_query("""
+    return _run_query(
+        """
         SELECT
             mois_cycle,
             ROUND(AVG(score_psy)::numeric, 2)                                      AS score_moyen,
@@ -276,13 +292,16 @@ def fetch_risk_evolution():
         FROM predictions
         GROUP BY mois_cycle
         ORDER BY mois_cycle
-    """)
+    """
+    )
+
 
 # ── Employees (list + detail) ─────────────────────────────────────────────────
 @st.cache_data(ttl=120)
 def fetch_employees_data():
     """Full employee list with risk scores for the current cycle."""
-    return _run_query("""
+    return _run_query(
+        """
         SELECT
             p.matricule                                       AS "ID",
             e.prenom || ' ' || e.nom_naissance               AS "Nom",
@@ -307,13 +326,16 @@ def fetch_employees_data():
         JOIN employes e ON p.matricule = e.matricule
         WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
         ORDER BY p.score_psy DESC
-    """)
+    """
+    )
+
 
 # ── Alerts ────────────────────────────────────────────────────────────────────
 @st.cache_data(ttl=120)
 def fetch_alerts_data():
     """High/critical risk employees for the current cycle."""
-    return _run_query("""
+    return _run_query(
+        """
         SELECT
             'ALT-' || LPAD(p.id::text, 4, '0')           AS "Alert ID",
             TO_CHAR(p.run_date, 'DD/MM/YYYY')             AS "Date",
@@ -328,13 +350,16 @@ def fetch_alerts_data():
         WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
           AND p.niveau_risque IN ('Élevé', 'Critique')
         ORDER BY p.score_psy DESC
-    """)
+    """
+    )
+
 
 # ── Model Champions (Performance IA) ─────────────────────────────────────────
 @st.cache_data(ttl=300)
 def fetch_model_champions():
     """Fetch all model champion records from the database, ordered by most recent."""
-    return _run_query("""
+    return _run_query(
+        """
         SELECT
             id,
             mois_cycle,
@@ -351,13 +376,16 @@ def fetch_model_champions():
             created_at
         FROM model_champions
         ORDER BY created_at DESC
-    """)
+    """
+    )
+
 
 # ── Pipeline Runs (Suivi Pipeline) ────────────────────────────────────────────
 @st.cache_data(ttl=120)
 def fetch_pipeline_runs():
     """Fetch pipeline execution history from the database."""
-    return _run_query("""
+    return _run_query(
+        """
         SELECT
             id,
             mois_cycle,
@@ -374,13 +402,16 @@ def fetch_pipeline_runs():
         FROM pipeline_runs
         ORDER BY started_at DESC
         LIMIT 20
-    """)
+    """
+    )
+
 
 # ── Department Stats ──────────────────────────────────────────────────────────
 @st.cache_data(ttl=300)
 def fetch_department_stats():
     """Fetch risk stats per department for the latest cycle."""
-    return _run_query("""
+    return _run_query(
+        """
         SELECT
             COALESCE(e.hier_departement, 'Autre') AS departement,
             COUNT(DISTINCT p.matricule) AS nb_employes,
@@ -395,7 +426,9 @@ def fetch_department_stats():
         WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
         GROUP BY e.hier_departement
         ORDER BY score_moyen DESC
-    """)
+    """
+    )
+
 
 # ── Employee Detail (for AI assistant) ────────────────────────────────────────
 @st.cache_data(ttl=120)
@@ -405,7 +438,8 @@ def fetch_employee_detail(matricule):
     if conn is None:
         return pd.DataFrame()
     try:
-        return pd.read_sql("""
+        return pd.read_sql(
+            """
             SELECT
                 e.matricule, e.prenom, e.nom_naissance, e.sexe,
                 e.situation_familiale, e.nb_enfants, e.poste,
@@ -416,6 +450,9 @@ def fetch_employee_detail(matricule):
             LEFT JOIN predictions p ON e.matricule = p.matricule
                 AND p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
             WHERE e.matricule = %(mat)s
-        """, conn, params={"mat": matricule})
+        """,
+            conn,
+            params={"mat": matricule},
+        )
     except Exception:
         return pd.DataFrame()
