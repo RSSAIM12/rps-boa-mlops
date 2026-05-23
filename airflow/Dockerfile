@@ -1,4 +1,4 @@
-FROM apache/airflow:2.9.3-python3.11
+FROM apache/airflow:3.2.1-python3.11
 
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends \
