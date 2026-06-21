@@ -19,7 +19,7 @@ df_models = fetch_model_champions()
 # ── Header Guide ──────────────────────────────────────────────────────────────
 st.markdown(
     f"""
-<div style="background: linear-gradient(135deg, #EFF6FF, #FFFBEB); border: 1px solid #BFDBFE; border-radius: 14px; padding: 18px; margin-bottom: 20px;">
+<div style="background: #FFFFFF; border: 1px solid #BFDBFE; border-radius: 14px; padding: 18px; margin-bottom: 20px;">
 <div style="display: flex; gap: 14px;">
 <div style="width: 44px; height: 44px; border-radius: 12px; background: {BOA_BLUE}; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
 {ICON_TRENDING}
@@ -134,34 +134,39 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Table header
-st.markdown(
-    """
-<div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 0.8fr; gap: 0; padding: 10px 14px; background: #F8FAFC; border-bottom: 1px solid #F1F5F9; border-radius: 14px 14px 0 0;">
-<span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Modèle</span>
-<span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Cycle</span>
-<span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">AUC-ROC</span>
-<span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">F1-Score</span>
-<span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Rappel</span>
-<span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Target</span>
-<span style="font-size: 11px; font-weight: 700; color: #94A3B8; text-transform: uppercase; letter-spacing: 0.06em;">Statut</span>
-</div>
-""",
-    unsafe_allow_html=True,
-)
+GRID_COLS = "1.2fr 0.7fr 1.4fr 1.4fr 1.4fr 1fr 0.9fr"
+TH_STYLE = "font-size:11px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.06em;"
+SUB_STYLE = "text-transform:none;font-weight:500;color:#64748B;display:block;font-size:10px;margin-top:2px;"
 
-# Each row individually from database
+header_html = f"""
+<div style="display:grid;grid-template-columns:{GRID_COLS};gap:8px;padding:12px 14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:14px 14px 0 0;align-items:center;">
+<span style="{TH_STYLE}">Modèle</span>
+<span style="{TH_STYLE}">Cycle</span>
+<span style="{TH_STYLE}" title="Sur 100 employés analysés, combien le modèle a bien classés. Plus c'est haut, plus le modèle est fiable.">AUC-ROC<span style="{SUB_STYLE}">capacité du modèle à bien distinguer à risque vs en bonne santé</span></span>
+<span style="{TH_STYLE}" title="Note globale qui combine éviter les fausses alertes ET ne rater personne.">F1-Score<span style="{SUB_STYLE}">équilibre entre justesse des alertes et cas non manqués</span></span>
+<span style="{TH_STYLE}" title="Sur 100 employés réellement en souffrance, combien le modèle a détecté.">Rappel<span style="{SUB_STYLE}">% des employés en souffrance que le modèle détecte</span></span>
+<span style="{TH_STYLE}">Target</span>
+<span style="{TH_STYLE}">Statut</span>
+</div>
+"""
+
+rows_html = ""
 for i, (_, m) in enumerate(df_models.iterrows()):
-    is_champion = str(m.get("statut", "")).lower() == "champion"
+    statut_raw = str(m.get("statut", "candidate")).lower()
+    is_champion = statut_raw == "champion"
     bg = "#FFFBEB" if is_champion else ("white" if i % 2 == 0 else "#FAFBFC")
-    status_bg = "#FFFBEB" if is_champion else "#F1F5F9"
-    status_tx = "#92400E" if is_champion else "#94A3B8"
-    status_label = "★ Champion" if is_champion else str(m.get("statut", "candidate")).capitalize()
+    if is_champion:
+        status_bg, status_tx, status_label = "#FEF3C7", "#92400E", "★ Champion"
+    elif statut_raw == "candidate":
+        status_bg, status_tx, status_label = "#DBEAFE", "#1E40AF", "Candidat"
+    elif statut_raw == "retired":
+        status_bg, status_tx, status_label = "#FEE2E2", "#991B1B", "Retiré"
+    else:
+        status_bg, status_tx, status_label = "#F1F5F9", "#0F172A", statut_raw.capitalize() or "—"
 
     auc_val = float(m.get("auc_roc", 0))
     f1_val = float(m.get("f1_score", 0))
     recall_val = float(m.get("recall", 0))
-
     model_name = str(m.get("model_name", "—"))
     cycle = str(m.get("mois_cycle", "—"))
     target = str(m.get("target", "—"))
@@ -170,29 +175,31 @@ for i, (_, m) in enumerate(df_models.iterrows()):
     for ci, val in enumerate([auc_val, f1_val, recall_val]):
         mc = METRIC_COLORS[ci]
         val_pct = min(int(val * 100), 100)
-        metric_cells += f"""
-<div style="display: flex; align-items: center; gap: 8px;">
-<div style="flex: 1; height: 5px; background: #E2E8F0; border-radius: 3px; min-width: 40px;">
-<div style="width: {val_pct}%; height: 100%; background: {mc}; border-radius: 3px;"></div>
-</div>
-<span style="font-size: 13px; font-weight: 700; color: {mc}; min-width: 36px;">{val_pct}%</span>
-</div>
-"""
+        metric_cells += (
+            f'<div style="display:flex;align-items:center;gap:8px;">'
+            f'<div style="flex:1;height:5px;background:#E2E8F0;border-radius:3px;min-width:30px;">'
+            f'<div style="width:{val_pct}%;height:100%;background:{mc};border-radius:3px;"></div></div>'
+            f'<span style="font-size:13px;font-weight:700;color:{mc};min-width:36px;">{val_pct}%</span></div>'
+        )
 
-    st.markdown(
-        f"""
-<div style="display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1fr 1fr 0.8fr; gap: 0; padding: 12px 14px; background: {bg}; border-bottom: 1px solid #F8FAFC; align-items: center;">
-<span style="font-family: monospace; font-size: 13px; font-weight: 700; color: {BOA_BLUE};">{model_name}</span>
-<span style="font-size: 13px; color: #64748B;">{cycle}</span>
-{metric_cells}
-<span style="font-size: 11px; color: #64748B;">{target}</span>
-<span style="background: {status_bg}; color: {status_tx}; padding: 3px 10px; border-radius: 10px; font-size: 12px; font-weight: 700; display: inline-block;">
-{status_label}
-</span>
-</div>
-""",
-        unsafe_allow_html=True,
+    rows_html += (
+        f'<div style="display:grid;grid-template-columns:{GRID_COLS};gap:8px;padding:12px 14px;'
+        f'background:{bg};border-left:1px solid #E2E8F0;border-right:1px solid #E2E8F0;border-bottom:1px solid #F1F5F9;align-items:center;">'
+        f'<span style="font-family:monospace;font-size:13px;font-weight:700;color:{BOA_BLUE};">{model_name}</span>'
+        f'<span style="font-size:13px;color:#475569;">{cycle}</span>'
+        f"{metric_cells}"
+        f'<span style="font-size:12px;color:#475569;">{target}</span>'
+        f'<span style="background:{status_bg};color:{status_tx};padding:3px 10px;border-radius:10px;'
+        f'font-size:12px;font-weight:700;display:inline-block;text-align:center;">{status_label}</span>'
+        f"</div>"
     )
+
+st.markdown(
+    header_html
+    + rows_html
+    + '<div style="border:1px solid #E2E8F0;border-top:none;border-radius:0 0 14px 14px;height:0;"></div>',
+    unsafe_allow_html=True,
+)
 
 # ── Performance comparison chart ──────────────────────────────────────────────
 if len(df_models) >= 2:
@@ -245,9 +252,23 @@ if len(df_models) >= 2:
         margin=dict(l=20, r=20, t=10, b=20),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
-        font=dict(family="Inter", color="#64748B"),
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-        xaxis=dict(showgrid=True, gridcolor="#F1F5F9", griddash="dot"),
-        yaxis=dict(showgrid=True, gridcolor="#F1F5F9", griddash="dot", range=[max(0, y_min), 100], ticksuffix="%"),
+        font=dict(family="Inter", color="#0F172A"),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(color="#0F172A")),
+        xaxis=dict(
+            showgrid=True,
+            gridcolor="#E2E8F0",
+            griddash="dot",
+            tickfont=dict(color="#0F172A"),
+            title_font=dict(color="#0F172A"),
+        ),
+        yaxis=dict(
+            showgrid=True,
+            gridcolor="#E2E8F0",
+            griddash="dot",
+            range=[max(0, y_min), 100],
+            ticksuffix="%",
+            tickfont=dict(color="#0F172A"),
+            title_font=dict(color="#0F172A"),
+        ),
     )
     st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})

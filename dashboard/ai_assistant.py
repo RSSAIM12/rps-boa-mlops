@@ -1,5 +1,6 @@
 import json
 import os
+import re
 
 import streamlit as st
 from db_connector import _run_query
@@ -18,36 +19,67 @@ except ImportError:
 SCHEMA_CONTEXT = """
 Base PostgreSQL 'rps_db' du système RPS de Bank of Africa.
 
+⚠️ Les nombres de lignes éventuellement cités ci-dessous sont INDICATIFS et
+peuvent être obsolètes. Ne les utilise JAMAIS comme réponse — compte toujours
+la valeur réelle via une requête SQL.
+
 Tables principales :
 
-1. employes (11 072 lignes) — Profils RH.
+1. employes — Profils RH (actifs ET partis).
    matricule (PK), prenom, nom_naissance, sexe, date_naissance,
    situation_familiale, nb_enfants, niveau_etudes, poste,
    hier_pole, hier_direction, hier_departement, hier_division, hier_service,
    hier_reseau_siege ('Siège'|'Réseau'),
    ville_residence, type_contrat, qualification, classification, echelon,
    date_entree, anciennete_ans, salaire_brut_mad,
-   attrition (0/1), attrition_psy (0/1).
+   attrition (0/1 — 1 = employé PARTI), attrition_psy (0/1).
 
-2. predictions (28 144 lignes) — Scores RPS mensuels.
+   ⚠️ RÈGLE EFFECTIF (TRÈS IMPORTANT) :
+   - La table 'employes' contient les ACTIFS (attrition = 0) ET les PARTIS
+     (attrition = 1). Ne DEVINE JAMAIS le nombre — compte-le toujours via SQL.
+   - Pour toute question sur « le nombre d'employés / l'effectif / le total »,
+     renvoie le DÉTAIL en UNE seule requête :
+        SELECT COUNT(*) AS total,
+               COUNT(*) FILTER (WHERE attrition = 0) AS actifs,
+               COUNT(*) FILTER (WHERE attrition = 1) AS partis
+        FROM employes;
+     puis formule la réponse ainsi : « **X** au total, dont **Y** actifs et **Z** partis ».
+   - Les chiffres affichés par le DASHBOARD = les ACTIFS (attrition = 0). Donc pour
+     les comptages par département / pôle / risque, filtre WHERE e.attrition = 0.
+   - Si l'utilisateur demande « tous y compris les partis » → enlève le filtre.
+
+2. predictions (~9 400 lignes) — Scores RPS mensuels.
    id, run_date, mois_cycle (varchar 'YYYY-MM'), matricule,
    score_psy (numeric 0..1 — multiplier par 100 pour %),
    niveau_risque ('Critique'|'Élevé'|'Modéré'|'Faible'|'Très Faible'),
    cause_risque (text), score_attrition, prediction_attrition, prediction_psy.
 
-3. absences (172 034 lignes) — matricule, date_debut, date_fin, motif_absence, nombre_jours.
+3. absences (~49 400 lignes) — matricule, date_debut, date_fin, motif_absence,
+   motif_code, nombre_jours, type_justificatif, retard_matin, nb_retards_mois,
+   cert_psy (0/1 = certificat psychiatrique), annee, unite_organisat.
 
-4. evaluations (69 732 lignes) — matricule, annee, auto_evaluation, note_n1, note_n2, potentiel.
+4. evaluations (~9 400 lignes) — matricule, annee, auto_evaluation, note_n1,
+   note_n2, potentiel, souhait_moyen_terme, ecart_auto_n1.
 
-5. formations (72 034 lignes) — matricule, libelle_formation, date_debut, duree_jours.
+5. formations (~8 900 lignes) — matricule, titre, categorie, date_debut,
+   date_fin, statut ('Réalisée'|'Abandonnée'|'Planifiée'), heures.
 
-6. conges (69 732 lignes) — matricule, type_conge, date_debut, date_fin, nb_jours.
+6. conges (~13 600 lignes) — matricule, annee, droits_restants_n, total_solde.
 
-7. pipeline_runs (6 lignes) — mois_cycle, phase, status, n_employees, n_high_risk, started_at, finished_at.
+7. pointage (~142 000 lignes) — matricule, annee, mois, nb_heures_sup, nb_jours_travailles.
 
-8. model_champions (7 lignes) — mois_cycle, model_name, auc_roc, f1_score, recall, precision, statut.
+8. sanctions (~1 150 lignes) — matricule, type_sanction, date_sanction, motif, gravite, annee.
 
-9. alerts_log (731 lignes) — matricule, niveau_risque, mois_cycle, traite (bool), date_alerte.
+9. historique_responsable (~15 900 lignes) — matricule, responsable_matricule, date_debut, date_fin.
+
+10. pipeline_runs (~18 lignes) — id, mois_cycle, phase, status, n_employees,
+    n_high_risk, champion_before, champion_after, champion_improved, started_at, finished_at.
+
+11. model_champions (~9 lignes) — id, mois_cycle, model_name, auc_roc, f1_score,
+    recall, precision, mcc, target, statut, deployed_at.
+
+12. alerts_log (~2 360 lignes) — id, mois_cycle, alert_type, matricule, departement,
+    score_risque, niveau_risque, recipient, sent_at, status.
 
 Relations : toutes les tables se joignent à 'employes' via matricule.
 
@@ -93,6 +125,7 @@ SYSTEM_PROMPT = f"""Tu es l'**Assistante RH Intelligente BOA**, l'assistante exp
 - **Chiffré quand pertinent** : utilise du **gras** pour les chiffres clés.
 - **Visuel** : emojis pertinents (📊 📈 👥 ⚠️ 🚨 🏢 🤖) — sans en abuser.
 - **Actionnable** : termine souvent par une suggestion ("vous pouvez consulter la page X", "voulez-vous que je creuse Y ?").
+- **Jamais d'invention** : ne cite QUE les chiffres réellement retournés par `query_database`. N'invente JAMAIS un nombre et n'utilise jamais les ordres de grandeur du schéma comme réponse. Si tu n'as pas exécuté de requête, n'avance aucun chiffre.
 
 # Décision : quand interroger la base ?
 - **Question conversationnelle** ("bonjour", "comment ça va", "merci") → réponds directement, n'appelle pas l'outil.
@@ -152,14 +185,50 @@ GROQ_TOOL = {
 
 
 def _safe_sql(sql: str) -> tuple[bool, str]:
-    cleaned = sql.strip().rstrip(";")
+    """Validation défensive en profondeur d'une requête en lecture seule.
+
+    Couches successives : rejet des commentaires (obfuscation), des requêtes
+    empilées (« ; »), vérification que la requête commence par SELECT/WITH, et
+    détection des mots-clés de modification par frontière de mot (robuste à
+    « ;DROP », « (DROP », etc.). Ces contrôles complètent — sans remplacer —
+    le compte PostgreSQL en lecture seule (GRANT SELECT) côté base.
+    """
+    cleaned = sql.strip().rstrip(";").strip()
+    if not cleaned:
+        return False, "Requête vide."
+    # 1) Rejet des commentaires SQL (utilisés pour obfusquer une injection)
+    if "--" in cleaned or "/*" in cleaned or "*/" in cleaned:
+        return False, "Commentaires SQL interdits."
+    # 2) Rejet des requêtes empilées (stacked queries)
+    if ";" in cleaned:
+        return False, "Une seule instruction autorisée (« ; » interdit)."
+    # 3) La requête doit commencer par SELECT ou WITH
     first = cleaned.split()[0].upper() if cleaned.split() else ""
     if first not in ("SELECT", "WITH"):
         return False, "Seules les requêtes SELECT/WITH sont autorisées."
-    forbidden = ["INSERT", "UPDATE", "DELETE", "DROP", "ALTER", "TRUNCATE", "CREATE", "GRANT", "REVOKE"]
+    # 4) Mots-clés de modification interdits (détection par frontière de mot)
+    forbidden = [
+        "INSERT",
+        "UPDATE",
+        "DELETE",
+        "DROP",
+        "ALTER",
+        "TRUNCATE",
+        "CREATE",
+        "GRANT",
+        "REVOKE",
+        "MERGE",
+        "REPLACE",
+        "COPY",
+        "EXEC",
+        "EXECUTE",
+        "CALL",
+        "DO",
+        "VACUUM",
+    ]
     upper = cleaned.upper()
     for kw in forbidden:
-        if f" {kw} " in f" {upper} " or upper.startswith(kw):
+        if re.search(rf"\b{kw}\b", upper):
             return False, f"Mot-clé interdit : {kw}"
     return True, cleaned
 

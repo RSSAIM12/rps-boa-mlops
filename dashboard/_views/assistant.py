@@ -30,6 +30,7 @@ def load_context():
             FROM predictions p
             JOIN employes e ON p.matricule = e.matricule
             WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
+              AND e.attrition = 0   -- employés actifs uniquement
         """
         )
         if df is None or df.empty:

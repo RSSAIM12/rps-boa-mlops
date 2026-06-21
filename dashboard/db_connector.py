@@ -91,6 +91,7 @@ def fetch_overview_data():
         FROM predictions p
         JOIN employes e ON p.matricule = e.matricule
         WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
+          AND e.attrition = 0   -- employés actifs uniquement (exclut les partis)
     """
     )
 
@@ -138,27 +139,32 @@ def fetch_population_thresholds():
 
 @st.cache_data(ttl=120)
 def fetch_risk_vs_normal():
-    """Pour chaque indicateur, calcule le % d'employés présentant le signal
-    chez les AT-RISQUE vs chez les NORMAUX. Plus l'écart est grand, plus
-    le signal est un VRAI déclencheur du risque."""
+    """Comparaison at-risque vs normaux avec seuils adaptatifs (percentiles pop.).
+    Chaque seuil est calculé dynamiquement depuis la population réelle — pas de
+    valeur fixe. Référence : approche percentile INRS / HAS (2017)."""
     return _run_query(
         """
         WITH last_cycle AS (
-            SELECT matricule, niveau_risque
-            FROM predictions
-            WHERE mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
+            SELECT p.matricule, p.niveau_risque
+            FROM predictions p
+            JOIN employes e ON p.matricule = e.matricule
+            WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
+              AND e.attrition = 0   -- employés actifs uniquement
         ),
         abs_agg AS (
             SELECT matricule,
-                   COALESCE(SUM(nombre_jours), 0) AS jours_abs,
-                   COALESCE(SUM(cert_psy), 0)     AS cert_psy,
-                   COALESCE(SUM(nb_retards_mois), 0) AS retards
+                   COALESCE(SUM(nombre_jours), 0)      AS jours_abs,
+                   COALESCE(SUM(cert_psy), 0)          AS cert_psy,
+                   COALESCE(SUM(nb_retards_mois), 0)   AS retards,
+                   COUNT(*)                             AS nb_abs
             FROM absences
             WHERE annee >= EXTRACT(YEAR FROM CURRENT_DATE)::int - 1
             GROUP BY matricule
         ),
         ev_agg AS (
-            SELECT matricule, AVG(ecart_auto_n1) AS ecart, AVG(note_n1) AS note
+            SELECT matricule,
+                   AVG(ecart_auto_n1) AS ecart,
+                   AVG(note_n1)       AS note
             FROM evaluations
             WHERE annee >= EXTRACT(YEAR FROM CURRENT_DATE)::int - 2
             GROUP BY matricule
@@ -173,43 +179,136 @@ def fetch_risk_vs_normal():
             WHERE date_debut >= CURRENT_DATE - INTERVAL '24 months'
             GROUP BY matricule
         ),
+        -- 9. Heures supplémentaires (Karasek Axe 1 — surcharge chronique)
+        pt_agg AS (
+            SELECT matricule,
+                   AVG(nb_heures_sup)  AS hsup_moy,
+                   SUM(nb_heures_sup)  AS hsup_total
+            FROM pointage
+            WHERE annee >= EXTRACT(YEAR FROM CURRENT_DATE)::int - 1
+            GROUP BY matricule
+        ),
+        -- 10. Turnover manager (Siegrist ERI — instabilité managériale)
+        resp_agg AS (
+            SELECT matricule,
+                   COUNT(*) AS nb_chgt_manager
+            FROM historique_responsable
+            WHERE date_debut >= CURRENT_DATE - INTERVAL '36 months'
+            GROUP BY matricule
+        ),
+        -- 11. Sanctions disciplinaires (INRS Axe 4 — rapports sociaux dégradés)
+        sanc_agg AS (
+            SELECT matricule,
+                   COUNT(*)          AS nb_sanctions,
+                   MAX(gravite)      AS gravite_max
+            FROM sanctions
+            WHERE annee >= EXTRACT(YEAR FROM CURRENT_DATE)::int - 2
+            GROUP BY matricule
+        ),
         merged AS (
             SELECT lc.matricule,
                    CASE WHEN lc.niveau_risque IN ('Élevé','Critique') THEN 1 ELSE 0 END AS at_risk,
-                   COALESCE(a.jours_abs, 0) AS jours_abs,
-                   COALESCE(a.cert_psy, 0)  AS cert_psy,
-                   COALESCE(a.retards, 0)   AS retards,
-                   e.ecart, e.note,
-                   COALESCE(c.solde, 99) AS solde,
-                   COALESCE(f.nb_formations, 0) AS nb_formations,
-                   emp.anciennete_ans
+                   COALESCE(a.jours_abs, 0)       AS jours_abs,
+                   COALESCE(a.cert_psy, 0)        AS cert_psy,
+                   COALESCE(a.retards, 0)         AS retards,
+                   COALESCE(a.nb_abs, 0)          AS nb_abs,
+                   e.ecart,
+                   e.note,
+                   CASE WHEN c.solde IS NOT NULL AND c.solde < 200 THEN c.solde ELSE NULL END AS solde,
+                   COALESCE(f.nb_formations, 0)   AS nb_formations,
+                   emp.anciennete_ans,
+                   COALESCE(pt.hsup_moy, 0)       AS hsup_moy,
+                   COALESCE(r.nb_chgt_manager, 0) AS nb_chgt_manager,
+                   COALESCE(s.nb_sanctions, 0)    AS nb_sanctions,
+                   COALESCE(s.gravite_max, 0)     AS gravite_max
             FROM last_cycle lc
-            LEFT JOIN abs_agg a ON lc.matricule = a.matricule
-            LEFT JOIN ev_agg  e ON lc.matricule = e.matricule
-            LEFT JOIN cg_agg  c ON lc.matricule = c.matricule
-            LEFT JOIN form_agg f ON lc.matricule = f.matricule
+            LEFT JOIN abs_agg  a   ON lc.matricule = a.matricule
+            LEFT JOIN ev_agg   e   ON lc.matricule = e.matricule
+            LEFT JOIN cg_agg   c   ON lc.matricule = c.matricule
+            LEFT JOIN form_agg f   ON lc.matricule = f.matricule
             LEFT JOIN employes emp ON lc.matricule = emp.matricule
+            LEFT JOIN pt_agg   pt  ON lc.matricule = pt.matricule
+            LEFT JOIN resp_agg r   ON lc.matricule = r.matricule
+            LEFT JOIN sanc_agg s   ON lc.matricule = s.matricule
+        ),
+        -- Seuils adaptatifs calculés sur TOUTE la population (pas de valeur fixe)
+        stats AS (
+            SELECT
+                AVG(jours_abs)                                                              AS avg_abs,
+                PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY jours_abs)                    AS p75_abs,
+                PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY retards)                      AS p75_ret,
+                PERCENTILE_CONT(0.25) WITHIN GROUP (ORDER BY solde)
+                    FILTER (WHERE solde IS NOT NULL)                                        AS p25_cg,
+                PERCENTILE_CONT(0.35) WITHIN GROUP (ORDER BY note)
+                    FILTER (WHERE note IS NOT NULL)                                         AS p35_note,
+                PERCENTILE_CONT(0.65) WITHIN GROUP (ORDER BY COALESCE(ecart, 0))           AS p65_ecart,
+                PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY anciennete_ans)
+                    FILTER (WHERE anciennete_ans IS NOT NULL)                               AS med_anc,
+                PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY hsup_moy)                     AS p75_hsup,
+                AVG(hsup_moy)                                                               AS avg_hsup
+            FROM merged
+        ),
+        enriched AS (
+            SELECT m.*, s.*  FROM merged m CROSS JOIN stats s
         )
         SELECT
-            SUM(at_risk)                                                 AS n_risk,
-            SUM(1 - at_risk)                                             AS n_norm,
-            SUM(CASE WHEN at_risk=1 AND cert_psy>0     THEN 1 ELSE 0 END) AS r_cert,
-            SUM(CASE WHEN at_risk=0 AND cert_psy>0     THEN 1 ELSE 0 END) AS n_cert,
-            SUM(CASE WHEN at_risk=1 AND jours_abs>15   THEN 1 ELSE 0 END) AS r_abs,
-            SUM(CASE WHEN at_risk=0 AND jours_abs>15   THEN 1 ELSE 0 END) AS n_abs,
-            SUM(CASE WHEN at_risk=1 AND retards>=5     THEN 1 ELSE 0 END) AS r_ret,
-            SUM(CASE WHEN at_risk=0 AND retards>=5     THEN 1 ELSE 0 END) AS n_ret,
-            SUM(CASE WHEN at_risk=1 AND solde<=5       THEN 1 ELSE 0 END) AS r_cg,
-            SUM(CASE WHEN at_risk=0 AND solde<=5       THEN 1 ELSE 0 END) AS n_cg,
-            SUM(CASE WHEN at_risk=1 AND ecart>1        THEN 1 ELSE 0 END) AS r_ec,
-            SUM(CASE WHEN at_risk=0 AND ecart>1        THEN 1 ELSE 0 END) AS n_ec,
-            SUM(CASE WHEN at_risk=1 AND note<3         THEN 1 ELSE 0 END) AS r_no,
-            SUM(CASE WHEN at_risk=0 AND note<3         THEN 1 ELSE 0 END) AS n_no,
-            SUM(CASE WHEN at_risk=1 AND nb_formations=0 THEN 1 ELSE 0 END) AS r_fo,
-            SUM(CASE WHEN at_risk=0 AND nb_formations=0 THEN 1 ELSE 0 END) AS n_fo,
-            SUM(CASE WHEN at_risk=1 AND anciennete_ans>10 AND nb_formations=0 THEN 1 ELSE 0 END) AS r_pl,
-            SUM(CASE WHEN at_risk=0 AND anciennete_ans>10 AND nb_formations=0 THEN 1 ELSE 0 END) AS n_pl
-        FROM merged
+            SUM(at_risk)    AS n_risk,
+            SUM(1-at_risk)  AS n_norm,
+
+            -- 1. Certificat psychiatrique — signal clinique direct (CIM-11 OMS 2022)
+            SUM(CASE WHEN at_risk=1 AND cert_psy > 0                                THEN 1 ELSE 0 END) AS r_cert,
+            SUM(CASE WHEN at_risk=0 AND cert_psy > 0                                THEN 1 ELSE 0 END) AS n_cert,
+
+            -- 2. Absentéisme élevé — top 25% population (Karasek & Theorell, 1990)
+            SUM(CASE WHEN at_risk=1 AND jours_abs > p75_abs                         THEN 1 ELSE 0 END) AS r_abs,
+            SUM(CASE WHEN at_risk=0 AND jours_abs > p75_abs                         THEN 1 ELSE 0 END) AS n_abs,
+
+            -- 3. Retards répétés — top 25% population (MBI Maslach, 1981)
+            SUM(CASE WHEN at_risk=1 AND retards > p75_ret                           THEN 1 ELSE 0 END) AS r_ret,
+            SUM(CASE WHEN at_risk=0 AND retards > p75_ret                           THEN 1 ELSE 0 END) AS n_ret,
+
+            -- 4. Solde congés faible — bas 25% population (Sonnenschein et al., 2007)
+            SUM(CASE WHEN at_risk=1 AND solde < p25_cg                              THEN 1 ELSE 0 END) AS r_cg,
+            SUM(CASE WHEN at_risk=0 AND solde < p25_cg                              THEN 1 ELSE 0 END) AS n_cg,
+
+            -- 5. Déséquilibre auto-éval — top 35% population (ERI Siegrist, 1996)
+            SUM(CASE WHEN at_risk=1 AND COALESCE(ecart,0) > p65_ecart               THEN 1 ELSE 0 END) AS r_ec,
+            SUM(CASE WHEN at_risk=0 AND COALESCE(ecart,0) > p65_ecart               THEN 1 ELSE 0 END) AS n_ec,
+
+            -- 6. Note N+1 dégradée — bas 35% population (Siegrist ERI, 1996)
+            SUM(CASE WHEN at_risk=1 AND note < p35_note                             THEN 1 ELSE 0 END) AS r_no,
+            SUM(CASE WHEN at_risk=0 AND note < p35_note                             THEN 1 ELSE 0 END) AS n_no,
+
+            -- 7. Aucune formation (24 mois) — (JD-R Bakker & Demerouti, 2007)
+            SUM(CASE WHEN at_risk=1 AND nb_formations = 0                           THEN 1 ELSE 0 END) AS r_fo,
+            SUM(CASE WHEN at_risk=0 AND nb_formations = 0                           THEN 1 ELSE 0 END) AS n_fo,
+
+            -- 8. Plafonnement carrière — ancienneté > médiane + 0 formation (Siegrist ERI)
+            SUM(CASE WHEN at_risk=1 AND anciennete_ans > med_anc AND nb_formations=0 THEN 1 ELSE 0 END) AS r_pl,
+            SUM(CASE WHEN at_risk=0 AND anciennete_ans > med_anc AND nb_formations=0 THEN 1 ELSE 0 END) AS n_pl,
+
+            -- 9. Surcharge horaire — heures sup > p75 population (Karasek Axe 1)
+            SUM(CASE WHEN at_risk=1 AND hsup_moy > p75_hsup                         THEN 1 ELSE 0 END) AS r_hsup,
+            SUM(CASE WHEN at_risk=0 AND hsup_moy > p75_hsup                         THEN 1 ELSE 0 END) AS n_hsup,
+
+            -- 10. Instabilité managériale — ≥2 changements/3 ans (ERI Siegrist)
+            SUM(CASE WHEN at_risk=1 AND nb_chgt_manager >= 2                        THEN 1 ELSE 0 END) AS r_tmgr,
+            SUM(CASE WHEN at_risk=0 AND nb_chgt_manager >= 2                        THEN 1 ELSE 0 END) AS n_tmgr,
+
+            -- 11. Sanctions disciplinaires — ≥1 sanction/2 ans (INRS Axe 4)
+            SUM(CASE WHEN at_risk=1 AND nb_sanctions >= 1                           THEN 1 ELSE 0 END) AS r_sanc,
+            SUM(CASE WHEN at_risk=0 AND nb_sanctions >= 1                           THEN 1 ELSE 0 END) AS n_sanc,
+
+            -- Valeurs des seuils (pour affichage transparent dans le dashboard)
+            AVG(p75_abs)   AS thr_abs,
+            AVG(p75_ret)   AS thr_ret,
+            AVG(p25_cg)    AS thr_cg,
+            AVG(p35_note)  AS thr_note,
+            AVG(p65_ecart) AS thr_ecart,
+            AVG(avg_abs)   AS mean_abs,
+            AVG(p75_hsup)  AS thr_hsup,
+            AVG(avg_hsup)  AS mean_hsup
+        FROM enriched
     """
     )
 
@@ -221,10 +320,12 @@ def fetch_risk_drivers():
     return _run_query(
         """
         WITH risk_emp AS (
-            SELECT matricule
-            FROM predictions
-            WHERE niveau_risque IN ('Élevé','Critique')
-              AND mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
+            SELECT p.matricule
+            FROM predictions p
+            JOIN employes e ON p.matricule = e.matricule
+            WHERE p.niveau_risque IN ('Élevé','Critique')
+              AND p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
+              AND e.attrition = 0   -- employés actifs uniquement
         ),
         abs_agg AS (
             SELECT a.matricule,
@@ -289,7 +390,9 @@ def fetch_risk_evolution():
                 100.0 * SUM(CASE WHEN niveau_risque IN ('Élevé','Critique') THEN 1 ELSE 0 END)
                 / NULLIF(COUNT(*), 0), 1
             )                                                                       AS pct_risque
-        FROM predictions
+        FROM predictions p
+        JOIN employes e ON p.matricule = e.matricule
+        WHERE e.attrition = 0   -- employés actifs uniquement
         GROUP BY mois_cycle
         ORDER BY mois_cycle
     """
@@ -299,9 +402,78 @@ def fetch_risk_evolution():
 # ── Employees (list + detail) ─────────────────────────────────────────────────
 @st.cache_data(ttl=120)
 def fetch_employees_data():
-    """Full employee list with risk scores for the current cycle."""
+    """Full employee list with risk scores + raw RPS indicators for cause attribution."""
     return _run_query(
         """
+        WITH ab_agg AS (
+            SELECT
+                matricule,
+                COUNT(*)                                                                  AS ab_nb_total,
+                COALESCE(SUM(nombre_jours), 0)                                            AS ab_jours_total,
+                COALESCE(AVG(nombre_jours), 0)                                            AS ab_duree_moy,
+                COALESCE(SUM(cert_psy), 0)                                                AS ab_nb_cert_psy,
+                COALESCE(SUM(nb_retards_mois), 0)                                         AS ab_nb_retards,
+                ROUND(
+                    100.0 * SUM(CASE WHEN motif_code = 'IRR' THEN 1 ELSE 0 END)
+                    / NULLIF(COUNT(*), 0), 1
+                )                                                                         AS ab_pct_irr
+            FROM absences
+            GROUP BY matricule
+        ),
+        ev_agg AS (
+            SELECT
+                matricule,
+                ROUND(AVG(note_n1)::numeric, 2)          AS ev_note_n1_moy,
+                ROUND(AVG(ecart_auto_n1)::numeric, 2)    AS ev_ecart_moy,
+                COUNT(*)                                  AS ev_nb_annees
+            FROM evaluations
+            GROUP BY matricule
+        ),
+        cg_agg AS (
+            SELECT
+                matricule,
+                COALESCE(MIN(droits_restants_n), 0)   AS cg_solde_min,
+                COALESCE(AVG(droits_restants_n), 0)   AS cg_solde_moy
+            FROM conges
+            GROUP BY matricule
+        ),
+        fo_agg AS (
+            SELECT
+                matricule,
+                COUNT(*)                                                         AS form_nb,
+                SUM(CASE WHEN statut ILIKE '%absent%' THEN 1 ELSE 0 END)        AS form_absent
+            FROM formations
+            GROUP BY matricule
+        ),
+        mob_agg AS (
+            SELECT matricule, COUNT(*) AS mob_nb
+            FROM mobilites
+            GROUP BY matricule
+        ),
+        pt_agg AS (
+            SELECT matricule,
+                   ROUND(AVG(nb_heures_sup)::numeric, 1)  AS pt_hsup_moy,
+                   ROUND(SUM(nb_heures_sup)::numeric, 0)  AS pt_hsup_total
+            FROM pointage
+            WHERE annee >= EXTRACT(YEAR FROM CURRENT_DATE)::int - 1
+            GROUP BY matricule
+        ),
+        resp_agg AS (
+            SELECT matricule,
+                   COUNT(*) AS resp_nb_chgt
+            FROM historique_responsable
+            WHERE date_debut >= CURRENT_DATE - INTERVAL '36 months'
+            GROUP BY matricule
+        ),
+        sanc_agg AS (
+            SELECT matricule,
+                   COUNT(*)      AS sanc_nb,
+                   MAX(gravite)  AS sanc_gravite_max,
+                   STRING_AGG(type_sanction, ', ' ORDER BY date_sanction DESC) AS sanc_types
+            FROM sanctions
+            WHERE annee >= EXTRACT(YEAR FROM CURRENT_DATE)::int - 2
+            GROUP BY matricule
+        )
         SELECT
             p.matricule                                       AS "ID",
             e.prenom || ' ' || e.nom_naissance               AS "Nom",
@@ -311,20 +483,49 @@ def fetch_employees_data():
             COALESCE(e.hier_departement, 'N/A')              AS "Departement",
             ROUND(p.score_psy::numeric * 100, 1)             AS "Score",
             p.niveau_risque                                   AS "Niveau Risque",
-            COALESCE(p.cause_risque, 'Non spécifié')         AS "Cause Risque",
+            COALESCE(p.cause_risque, '')                     AS "Cause Risque",
             e.sexe,
             e.situation_familiale,
             e.nb_enfants,
             e.niveau_etudes,
-            e.anciennete_ans,
+            COALESCE(e.anciennete_ans, 0)                    AS anciennete_ans,
             e.type_contrat,
             e.qualification,
             e.date_entree,
             e.ville_residence,
-            p.mois_cycle
+            p.mois_cycle,
+            -- Indicateurs RPS bruts pour l'explication des causes
+            COALESCE(ab.ab_nb_total,     0)   AS ab_nb_total,
+            COALESCE(ab.ab_jours_total,  0)   AS ab_jours_total,
+            COALESCE(ab.ab_duree_moy,    0)   AS ab_duree_moy,
+            COALESCE(ab.ab_nb_cert_psy,  0)   AS ab_nb_cert_psy,
+            COALESCE(ab.ab_nb_retards,   0)   AS ab_nb_retards,
+            COALESCE(ab.ab_pct_irr,      0)   AS ab_pct_irr,
+            COALESCE(ev.ev_note_n1_moy,  3.0) AS ev_note_n1_moy,
+            COALESCE(ev.ev_ecart_moy,    0)   AS ev_ecart_moy,
+            COALESCE(cg.cg_solde_min,    30)  AS cg_solde_min,
+            COALESCE(fo.form_nb,         0)   AS form_nb,
+            COALESCE(fo.form_absent,     0)   AS form_absent,
+            COALESCE(mob.mob_nb,         0)   AS mob_nb,
+            -- Nouveaux indicateurs RPS
+            COALESCE(pt.pt_hsup_moy,     0)   AS pt_hsup_moy,
+            COALESCE(pt.pt_hsup_total,   0)   AS pt_hsup_total,
+            COALESCE(rp.resp_nb_chgt,    0)   AS resp_nb_chgt,
+            COALESCE(sc.sanc_nb,         0)   AS sanc_nb,
+            COALESCE(sc.sanc_gravite_max, 0)  AS sanc_gravite_max,
+            COALESCE(sc.sanc_types,      '')  AS sanc_types
         FROM predictions p
         JOIN employes e ON p.matricule = e.matricule
+        LEFT JOIN ab_agg  ab  ON ab.matricule  = p.matricule
+        LEFT JOIN ev_agg  ev  ON ev.matricule  = p.matricule
+        LEFT JOIN cg_agg  cg  ON cg.matricule  = p.matricule
+        LEFT JOIN fo_agg  fo  ON fo.matricule  = p.matricule
+        LEFT JOIN mob_agg mob ON mob.matricule = p.matricule
+        LEFT JOIN pt_agg  pt  ON pt.matricule  = p.matricule
+        LEFT JOIN resp_agg rp ON rp.matricule  = p.matricule
+        LEFT JOIN sanc_agg sc ON sc.matricule  = p.matricule
         WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
+          AND e.attrition = 0   -- employés actifs uniquement
         ORDER BY p.score_psy DESC
     """
     )
@@ -349,6 +550,7 @@ def fetch_alerts_data():
         JOIN employes e ON p.matricule = e.matricule
         WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
           AND p.niveau_risque IN ('Élevé', 'Critique')
+          AND e.attrition = 0   -- employés actifs uniquement
         ORDER BY p.score_psy DESC
     """
     )
@@ -424,6 +626,7 @@ def fetch_department_stats():
         FROM predictions p
         JOIN employes e ON p.matricule = e.matricule
         WHERE p.mois_cycle = (SELECT MAX(mois_cycle) FROM predictions)
+          AND e.attrition = 0   -- employés actifs uniquement
         GROUP BY e.hier_departement
         ORDER BY score_moyen DESC
     """

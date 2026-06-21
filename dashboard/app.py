@@ -44,7 +44,6 @@ if "app_users" not in st.session_state:
                 "Tableau de Bord",
                 "Employés à Risque",
                 "Alertes",
-                "Analyse Hiérarchique",
                 "Performance IA",
                 "Suivi Pipeline",
             ],
@@ -55,7 +54,7 @@ if "app_users" not in st.session_state:
             "name": "Chargé RH",
             "email": "rh@boa.ma",
             "statut": "actif",
-            "pages": ["Tableau de Bord", "Employés à Risque", "Analyse Hiérarchique"],
+            "pages": ["Tableau de Bord", "Employés à Risque"],
         },
         "it": {
             "password": "it123",
@@ -147,10 +146,27 @@ if st.session_state.dark_mode:
         border-color: #2A3B5F !important;
         caret-color: #C9A84C !important;
     }
-    input::placeholder, textarea::placeholder {
-        color: #64748B !important;
-        -webkit-text-fill-color: #64748B !important;
+    *::placeholder,
+    input::placeholder,
+    textarea::placeholder,
+    div[data-testid="stTextInput"] input::placeholder,
+    div[data-testid="stChatInput"] textarea::placeholder,
+    div[data-baseweb="input"] input::placeholder,
+    div[data-baseweb="textarea"] textarea::placeholder,
+    .stTextInput input::placeholder,
+    .stTextArea textarea::placeholder,
+    .stChatInput textarea::placeholder {
+        color: #FFFFFF !important;
+        -webkit-text-fill-color: #FFFFFF !important;
+        opacity: 1 !important;
+        font-style: italic !important;
+        font-weight: 600 !important;
     }
+    /* Webkit/Firefox/IE specific placeholder pseudo-classes */
+    *::-webkit-input-placeholder { color: #FFFFFF !important; opacity: 1 !important; }
+    *::-moz-placeholder { color: #FFFFFF !important; opacity: 1 !important; }
+    *:-ms-input-placeholder { color: #FFFFFF !important; opacity: 1 !important; }
+    *:-moz-placeholder { color: #FFFFFF !important; opacity: 1 !important; }
     /* ── Labels des inputs ────────────────────────────────────────────── */
     div[data-testid="stTextInput"] label,
     div[data-testid="stSelectbox"] label,
@@ -344,9 +360,9 @@ ALL_PAGES = {
     "Tableau de Bord": "_views/overview.py",
     "Employés à Risque": "_views/employees.py",
     "Alertes": "_views/alerts.py",
-    "Analyse Hiérarchique": "_views/hierarchy.py",
     "Performance IA": "_views/model_tracking.py",
     "Suivi Pipeline": "_views/pipeline_status.py",
+    "Import HR": "_views/import_hr.py",
     "Configuration": "_views/admin_config.py",
 }
 
@@ -354,9 +370,9 @@ TITLES = {
     "Tableau de Bord": "Tableau de Bord",
     "Employés à Risque": "Employés à Risque",
     "Alertes": "Alertes & Notifications",
-    "Analyse Hiérarchique": "Analyse Hiérarchique des Risques",
     "Performance IA": "Performance du Modèle IA",
     "Suivi Pipeline": "Suivi du Pipeline MLOps",
+    "Import HR": "Import HR — Données mensuelles (Excel)",
     "Configuration": "Configuration & Permissions",
 }
 
@@ -380,9 +396,9 @@ NAV_ICONS = {
     "Tableau de Bord": "📊",
     "Employés à Risque": "👥",
     "Alertes": "🔔",
-    "Analyse Hiérarchique": "🏗️",
     "Performance IA": "🤖",
     "Suivi Pipeline": "⚙️",
+    "Import HR": "📥",
     "Configuration": "🛡️",
 }
 
@@ -465,7 +481,11 @@ def render_sidebar():
         st.markdown("<div style='height:50px;'></div>", unsafe_allow_html=True)
 
         if st.button(
-            "💬  Assistant IA", use_container_width=True, key="fab_assistant_sidebar", help="Ouvrir l'Assistant IA"
+            "💬  Assistant IA",
+            use_container_width=True,
+            key="fab_assistant_sidebar",
+            help="Ouvrir l'Assistant IA",
+            type="primary",
         ):
             assistant_dialog()
 
@@ -492,12 +512,9 @@ def render_sidebar():
         st.markdown(
             f"""
         <div style="padding:14px 16px;border-top:1px solid rgba(255,255,255,0.08);margin-top:16px;">
-            <div style="display:flex;align-items:center;gap:10px;">
-                <div style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#C9A84C,#a8852a);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;color:white;flex-shrink:0;box-shadow:0 2px 6px rgba(0,0,0,0.25);">{initials}</div>
-                <div style="flex:1;min-width:0;">
-                    <p style="margin:0;font-size:12.5px;font-weight:700;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{user_name}</p>
-                    <span style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.45);">{role_label}</span>
-                </div>
+            <div style="flex:1;min-width:0;">
+                <p style="margin:0;font-size:12.5px;font-weight:700;color:white;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{user_name}</p>
+                <span style="font-size:10px;font-weight:700;color:rgba(255,255,255,0.45);">{role_label}</span>
             </div>
         </div>
         """,
@@ -553,26 +570,14 @@ if check_password():
         )
 
     with topbar_right:
-        st.markdown('<div style="height:8px;"></div>', unsafe_allow_html=True)
-        bell_cols = st.columns([1, 1, 1])
-        with bell_cols[0]:
-            if st.button("🔔", key="topbar_bell", help="Alertes"):
-                if "Alertes" in page_list:
-                    st.session_state.current_page = "Alertes"
-                    st.rerun()
-                else:
-                    st.toast("⛔ Accès refusé à la page Alertes.", icon="🔒")
-        with bell_cols[1]:
-            mode_icon = "☀️" if st.session_state.dark_mode else "🌙"
-            if st.button(mode_icon, key="topbar_dark_toggle", help="Mode clair/sombre"):
-                st.session_state.dark_mode = not st.session_state.dark_mode
+        st.markdown('<div style="height:8px;"></div><div class="topbar-bell-wrapper">', unsafe_allow_html=True)
+        if st.button("🔔", key="topbar_bell", help="Alertes", use_container_width=True):
+            if "Alertes" in page_list:
+                st.session_state.current_page = "Alertes"
                 st.rerun()
-        with bell_cols[2]:
-            avatar_bg = "#003087"
-            st.markdown(
-                f'<div style="width: 38px; height: 38px; border-radius: 10px; background: {avatar_bg}; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; color: white; margin-top: 2px;">{initials}</div>',
-                unsafe_allow_html=True,
-            )
+            else:
+                st.toast("⛔ Accès refusé à la page Alertes.", icon="🔒")
+        st.markdown("</div>", unsafe_allow_html=True)
 
     st.markdown('<div class="main-content-wrapper">', unsafe_allow_html=True)
 

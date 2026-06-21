@@ -494,6 +494,83 @@ def gen_missions(emp_rows):
     return rows
 
 
+# ── Génération pointage (heures supplémentaires) ────────
+def gen_pointage(emp_rows):
+    """Heures sup corrélées au risque PSY (label=2 = forte surcharge)."""
+    print("[New] Génération du pointage (heures supplémentaires)...")
+    rows = []
+    for emp in emp_rows:
+        mat = emp[0]
+        label = 2 if emp[32] == 1 else (1 if emp[31] == 1 else 0)
+        for annee in [2022, 2023, 2024]:
+            for mois in range(1, 13):
+                if label == 2:
+                    hsup = round(random.uniform(18, 50), 1)
+                elif label == 1:
+                    hsup = round(random.uniform(6, 28), 1)
+                else:
+                    hsup = round(random.uniform(0, 12), 1)
+                rows.append((mat, annee, mois, hsup, random.randint(20, 23)))
+    return rows
+
+
+# ── Génération historique responsable (turnover manager) ──
+def gen_historique_responsable(emp_rows, all_mats):
+    """Changements de manager. Label=2 : 2-4 changements en 3 ans."""
+    print("[New] Génération historique responsable (turnover manager)...")
+    rows = []
+    mat_list = list(all_mats)
+    for emp in emp_rows:
+        mat = emp[0]
+        label = 2 if emp[32] == 1 else (1 if emp[31] == 1 else 0)
+        nb_chgt = random.randint(2, 4) if label == 2 else random.randint(1, 2) if label == 1 else random.randint(0, 1)
+        if nb_chgt == 0:
+            continue
+        start = datetime(2021, 1, 1)
+        span = (datetime(2024, 12, 31) - start).days
+        for k in range(nb_chgt):
+            date_debut = start + timedelta(days=random.randint(0, span // max(nb_chgt, 1)))
+            date_fin = date_debut + timedelta(days=random.randint(180, 540)) if k < nb_chgt - 1 else None
+            rows.append((mat, random.choice(mat_list), fmt(date_debut), fmt(date_fin)))
+            if date_fin:
+                start = datetime.strptime(date_fin, "%Y-%m-%d")
+    return rows
+
+
+# ── Génération sanctions disciplinaires ─────────────────
+def gen_sanctions(emp_rows):
+    """Sanctions corrélées au risque PSY. Label=2 : 1-3 sanctions."""
+    print("[New] Génération des sanctions disciplinaires...")
+    rows = []
+    TYPES = ["Avertissement", "Blâme", "Mise à pied", "Rappel à l'ordre"]
+    MOTIFS = [
+        "Absences répétées non justifiées",
+        "Retards récurrents",
+        "Comportement inapproprié en réunion",
+        "Non-respect des procédures internes",
+        "Conflit avec un collègue ou manager",
+        "Manquement aux obligations professionnelles",
+    ]
+    for emp in emp_rows:
+        mat = emp[0]
+        label = 2 if emp[32] == 1 else (1 if emp[31] == 1 else 0)
+        nb_sanc = (
+            random.choices([1, 2, 3], weights=[50, 35, 15])[0]
+            if label == 2
+            else (
+                random.choices([0, 1], weights=[70, 30])[0]
+                if label == 1
+                else random.choices([0, 1], weights=[96, 4])[0]
+            )
+        )
+        for _ in range(nb_sanc):
+            annee = random.randint(2021, 2024)
+            type_s = random.choices(TYPES, weights=[50, 25, 10, 15])[0]
+            gravite = {"Avertissement": 1, "Rappel à l'ordre": 1, "Blâme": 2, "Mise à pied": 3}[type_s]
+            rows.append((mat, type_s, fmt(rand_date(annee, annee)), random.choice(MOTIFS), gravite, annee))
+    return rows
+
+
 # ── Génération mobilités ────────────────────────────────
 def gen_mobilites(emp_rows):
     print("[7/8] Génération des mobilités...")
@@ -554,7 +631,7 @@ def main():
     print("=" * 60)
     print(" SEED DATA — 6000 EMPLOYÉS BOA")
     print("=" * 60)
-    emp_rows = gen_employes()[0]
+    emp_rows, all_mats = gen_employes()
     abs_rows = gen_absences(emp_rows)
     eval_rows = gen_evaluations(emp_rows)
     cng_rows = gen_conges(emp_rows)
@@ -562,6 +639,9 @@ def main():
     mis_rows = gen_missions(emp_rows)
     mob_rows = gen_mobilites(emp_rows)
     dip_rows = gen_diplomes(emp_rows)
+    pt_rows = gen_pointage(emp_rows)
+    hr_rows = gen_historique_responsable(emp_rows, all_mats)
+    sanc_rows = gen_sanctions(emp_rows)
 
     print("\nConnexion PostgreSQL...")
     conn = get_conn()
@@ -672,16 +752,32 @@ def main():
         conn, "diplomes", ["matricule", "niveau", "diplome", "specialite", "etablissement", "date_obtention"], dip_rows
     )
 
+    print("Insertion pointage (heures sup)...")
+    bulk_insert(conn, "pointage", ["matricule", "annee", "mois", "nb_heures_sup", "nb_jours_travailles"], pt_rows)
+
+    print("Insertion historique_responsable...")
+    bulk_insert(
+        conn, "historique_responsable", ["matricule", "responsable_matricule", "date_debut", "date_fin"], hr_rows
+    )
+
+    print("Insertion sanctions...")
+    bulk_insert(
+        conn, "sanctions", ["matricule", "type_sanction", "date_sanction", "motif", "gravite", "annee"], sanc_rows
+    )
+
     conn.close()
     print("\n✅ Seed terminé:")
-    print(f"  Employés  : {len(emp_rows)}")
-    print(f"  Absences  : {len(abs_rows)}")
-    print(f"  Éval.     : {len(eval_rows)}")
-    print(f"  Congés    : {len(cng_rows)}")
-    print(f"  Formations: {len(form_rows)}")
-    print(f"  Missions  : {len(mis_rows)}")
-    print(f"  Mobilités : {len(mob_rows)}")
-    print(f"  Diplômes  : {len(dip_rows)}")
+    print(f"  Employés      : {len(emp_rows)}")
+    print(f"  Absences      : {len(abs_rows)}")
+    print(f"  Éval.         : {len(eval_rows)}")
+    print(f"  Congés        : {len(cng_rows)}")
+    print(f"  Formations    : {len(form_rows)}")
+    print(f"  Missions      : {len(mis_rows)}")
+    print(f"  Mobilités     : {len(mob_rows)}")
+    print(f"  Diplômes      : {len(dip_rows)}")
+    print(f"  Pointage      : {len(pt_rows)}")
+    print(f"  Hist. Resp.   : {len(hr_rows)}")
+    print(f"  Sanctions     : {len(sanc_rows)}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,319 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage{fancyhdr}
+
+\definecolor{violetUIZ}{HTML}{7030A0}
+\definecolor{violetLT}{HTML}{9B59B6}
+\definecolor{grisclair}{HTML}{F3EAFB}
+
+\titleformat{\section}{\color{violetUIZ}\bfseries\large}{}{0pt}{}
+\titlespacing{\section}{0pt}{12pt}{4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small\color{violetUIZ} Script de soutenance — RSSAIM SANAA}
+\rfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\newcommand{\slide}[2]{%
+  \section{Slide #1 \textmd{\normalsize\color{black}— #2}}}
+\newcommand{\dire}[1]{%
+  \begin{tcolorbox}[colback=grisclair,colframe=violetUIZ,boxrule=0.6pt,arc=2pt,left=6pt,right=6pt,top=4pt,bottom=4pt]
+  \itshape #1
+  \end{tcolorbox}}
+\newcommand{\note}[1]{{\small\color{violetLT}\textbf{Explication :} #1}\par\vspace{4pt}}
+\newcommand{\temps}[1]{\hfill{\small\color{gray}(#1)}}
+
+\begin{document}
+
+\begin{center}
+{\color{violetUIZ}\Huge\bfseries Script de Soutenance PFE}\\[6pt]
+{\large Plateforme MLOps de Détection Proactive des RPS}\\[4pt]
+{\normalsize RSSAIM SANAA — Master Analytique de Données \& IA — 2025/2026}\\[4pt]
+{\small Durée cible : 20 minutes — Français simple}
+\end{center}
+\vspace{6pt}
+
+\begin{tcolorbox}[colback=yellow!12,colframe=orange!70,title=\textbf{Avant de présenter — 4 doublons à supprimer}]
+Votre diaporama contient des slides en double. Gardez-en une seule de chaque :
+\begin{itemize}[nosep,leftmargin=*]
+  \item \textbf{Page de titre} : gardez la version officielle (2025/2026), supprimez l'ancienne « Devosoft 2023/2024 ».
+  \item \textbf{Plan} : gardez une seule version (la liste ou le schéma circulaire).
+  \item \textbf{Labellisation} : gardez une seule des deux slides.
+  \item \textbf{Outils \& Technologies} : gardez une seule des deux slides (la version avec logos est la plus jolie).
+\end{itemize}
+\textbf{Conseil :} parlez lentement, regardez le jury, faites une pause après chaque slide.
+\end{tcolorbox}
+
+% =====================================================
+\slide{1}{Page de titre} \temps{30 s}
+\dire{Bonjour. Madame, Messieurs les membres du jury, merci de votre présence.
+Je m'appelle Sanaa RSSAIM. Je vais vous présenter mon projet de fin d'études, réalisé à Bank of Africa :
+une plateforme de détection précoce des risques psychosociaux, c'est-à-dire repérer à l'avance
+les employés en mal-être au travail, grâce au Machine Learning et à un assistant intelligent.}
+
+\slide{2}{Plan de la présentation} \temps{30 s}
+\dire{Ma présentation est organisée en trois grandes parties.
+D'abord, le contexte, la problématique et les objectifs.
+Ensuite, la conception et la réalisation de la solution.
+Et enfin, les résultats, la conclusion et les perspectives.}
+
+% ====== PARTIE 1 ======
+\slide{3}{Introduction — Santé mentale au travail} \temps{1 min 15}
+\dire{La santé mentale au travail est devenue un enjeu très important.
+Aujourd'hui, un salarié sur cinq sera concerné par un trouble de santé mentale dans sa vie professionnelle,
+et cela coûte des milliards aux entreprises : absentéisme, turnover, baisse de productivité.
+Pourtant, beaucoup de salariés estiment que leur employeur n'en tient pas assez compte.
+Agir sur ce sujet, c'est à la fois protéger les collaborateurs et la performance de l'entreprise.}
+\note{Objectif : montrer que le sujet est sérieux et chiffré. Appuyez-vous sur les chiffres de la slide.}
+
+\slide{4}{Présentation de l'organisme d'accueil} \temps{45 s}
+\dire{J'ai réalisé ce projet à Bank of Africa, un grand groupe bancaire panafricain :
+présent dans 32 pays, plus de 6 millions de clients, et plus de 60 ans d'expérience.
+Le Groupe met le capital humain au cœur de sa stratégie, ce qui donne tout son sens à un projet
+sur le bien-être des collaborateurs.}
+
+\slide{5}{Étude de l'existant} \temps{1 min}
+\dire{Avant de proposer une solution, j'ai étudié ce qui existe déjà dans la banque.
+La banque dispose d'un système RH riche, HR Access, et d'outils de reporting.
+Mais ces outils sont descriptifs : ils montrent ce qui s'est déjà passé.
+Il manque une couche prédictive, capable d'anticiper les risques.
+C'est précisément ce maillon manquant que mon projet vient combler.}
+\note{Cette slide est encore vide dans votre diaporama : ajoutez 2 ou 3 points (HR Access, reporting existant, absence de prédictif).}
+
+\slide{6}{Présentation générale — Problématique} \temps{1 min 15}
+\dire{La gestion actuelle des risques a trois limites :
+les enquêtes annuelles ne donnent qu'une photo ponctuelle,
+les signalements individuels sont rares car les personnes en souffrance se signalent peu,
+et la médecine du travail intervient souvent trop tard.
+En résumé, l'approche est réactive et coûteuse.
+Pourtant, la banque possède déjà beaucoup de données : absences, retards, congés, évaluations.
+Ma problématique est donc : comment exploiter ces données pour détecter à l'avance,
+de façon fiable et automatique, les employés à risque psychosocial ?}
+
+\slide{7}{Présentation générale — Solution} \temps{45 s}
+\dire{Ma solution est une plateforme complète, fondée sur les données et la science.
+Elle repose sur quatre piliers : les données, avec un pipeline ETL et le feature engineering ;
+l'intelligence artificielle, avec deux modèles de prédiction ;
+l'industrialisation MLOps, avec Airflow, MLflow et Docker ;
+et la restitution, avec un tableau de bord, des alertes et un assistant.}
+
+\slide{8}{Présentation générale — Objectifs} \temps{45 s}
+\dire{Concrètement, le projet poursuit six étapes :
+collecter les données RH, construire des indicateurs scientifiques,
+prédire les employés à risque, industrialiser le tout avec le MLOps,
+visualiser dans un tableau de bord, et générer des alertes automatiques.
+L'objectif global : passer d'une approche réactive à une démarche préventive fondée sur les données.}
+
+\slide{9}{Présentation générale — Cibles du projet} \temps{45 s}
+\dire{À qui s'adresse cette plateforme ?
+L'utilisateur principal est l'équipe RH, qui consulte le tableau de bord et reçoit les alertes.
+Les managers servent de relais de proximité.
+La médecine du travail accompagne les cas détectés.
+La direction pilote le climat social.
+Et les bénéficiaires finaux sont les collaborateurs, dont on protège le bien-être.}
+
+\slide{10}{Cadre scientifique des RPS} \temps{1 min 15}
+\dire{Un point important : je n'ai pas choisi mes variables au hasard.
+Chaque indicateur s'appuie sur un modèle scientifique reconnu.
+Par exemple, le modèle de Karasek pour la surcharge de travail,
+le modèle de Siegrist pour le déséquilibre effort-récompense,
+Maslach pour l'épuisement, Bakker pour le désengagement, et l'INRS.
+Chaque indicateur RH a donc une justification scientifique.
+C'est ce qui rend mon modèle crédible et explicable.}
+
+% ====== PARTIE 2 ======
+\slide{11}{Architecture de la plateforme} \temps{1 min}
+\dire{Voici l'architecture de la plateforme.
+J'ai choisi une architecture en microservices, où chaque outil a un rôle précis :
+PostgreSQL pour les données, Airflow pour l'orchestration,
+MLflow pour le suivi des modèles, MinIO pour le stockage, et Streamlit pour l'interface.
+Tout est conteneurisé avec Docker, et fonctionne en local, sans cloud, pour la confidentialité des données.}
+
+\slide{12}{Pipeline ETL} \temps{1 min}
+\dire{Le pipeline ETL gère l'entrée des données.
+On part de fichiers Excel exportés depuis HR Access.
+On les lit, on nettoie, on convertit les types, on remplace les valeurs manquantes,
+puis on charge les données dans PostgreSQL, en respectant les liens entre tables.
+Le pipeline est idempotent : importer deux fois le même fichier ne crée jamais de doublon.}
+
+\slide{13}{Construction du Dataset} \temps{1 min}
+\dire{À partir des onze tables, j'ai construit une table unique, appelée master table,
+avec une seule ligne par employé qui résume tout son historique sur quatre ans.
+Le jeu de données couvre environ cinq mille collaborateurs.
+Je l'ai séparé en train et test, en gardant mille individus de test intacts
+pour une évaluation honnête.}
+
+\slide{14}{Analyse exploratoire (EDA)} \temps{1 min}
+\dire{Avant de modéliser, j'ai fait une analyse exploratoire des données.
+Elle a confirmé plusieurs choses : un fort déséquilibre, avec très peu de cas à risque ;
+une séparation nette des profils à risque sur les indicateurs clés ;
+des corrélations significatives entre mes variables et la cible ;
+et une aggravation des signaux à l'approche du départ.
+Cette étape valide scientifiquement ma démarche.}
+
+\slide{15}{Feature Engineering} \temps{1 min}
+\dire{À partir des données brutes, j'ai construit 88 variables,
+réparties en grandes familles : absentéisme, charge de travail, performance, congés.
+Surtout, j'ai créé trois scores synthétiques sur 100 :
+un score de stress, un score de désengagement, et un score d'instabilité,
+chacun calculé avec une formule fondée sur un modèle clinique.}
+
+\slide{16}{Construction du Dataset et Labellisation} \temps{1 min 30}
+\dire{Voici le plus grand défi du projet.
+Les données indiquent le motif d'un départ, par exemple une démission.
+Mais elles ne disent pas si ce départ est lié à un mal-être ou à une raison neutre,
+comme une promotion ailleurs.
+Je n'avais donc aucune étiquette pour entraîner mon modèle.
+Pour résoudre ça, j'ai utilisé la supervision faible, le paradigme Snorkel :
+j'ai créé des règles basées sur les signaux cliniques.
+Un départ est considéré comme psychosocial s'il s'accompagne de signaux cohérents avant le départ :
+hausse des absences maladie, retards, désengagement, mauvaises évaluations.}
+\note{C'est votre point fort. Insistez : « je n'avais pas d'étiquettes, je les ai construites scientifiquement ».}
+
+\slide{17}{Stratégie de prédiction — Les deux cibles} \temps{1 min}
+\dire{J'ai choisi de prédire deux choses différentes.
+La première, l'attrition globale : le départ toutes causes confondues.
+La deuxième, l'attrition psychosociale : le départ lié à un mal-être.
+Cette distinction est essentielle : un départ peut être positif, comme une promotion.
+Le modèle psychosocial cible vraiment les cas qui ont besoin d'une intervention,
+et cela évite les fausses alertes.}
+
+\slide{18}{Gestion du déséquilibre — SMOTE} \temps{1 min}
+\dire{Comme il y a très peu de cas positifs, entre 3 et 10 pour cent,
+un modèle paresseux qui prédit « aucun risque » aurait une bonne exactitude mais serait inutile.
+Pour corriger cela, j'ai utilisé la technique SMOTE,
+qui génère des exemples synthétiques de la classe minoritaire.
+Règle d'or : je l'applique uniquement sur les données d'entraînement, après la séparation,
+pour ne jamais fausser l'évaluation. Le test reste intact.}
+
+\slide{19}{Modèles développés} \temps{45 s}
+\dire{Pour chaque cible, j'ai mis dix algorithmes en compétition :
+de la régression logistique jusqu'aux méthodes avancées comme XGBoost et LightGBM.
+Le meilleur de chaque cible devient le Champion ; les autres sont des Challengers,
+comparés à chaque cycle. C'est la stratégie Champion/Challenger.}
+
+\slide{20}{Méthodologie Machine Learning} \temps{1 min}
+\dire{Ma méthodologie suit les bonnes pratiques.
+Séparation train/test stratifiée. SMOTE uniquement sur le train.
+Dix algorithmes en compétition. Recherche des meilleurs hyperparamètres avec validation croisée.
+Sélection automatique du meilleur modèle au sens de l'AUC.
+Et une évaluation finale rigoureuse sur neuf métriques différentes.}
+
+\slide{21}{Pipeline MLOps — DAG Airflow} \temps{1 min}
+\dire{Chaque mois, un pipeline automatique se déclenche dans Airflow.
+Il a deux phases en parallèle.
+La phase A fait les prédictions avec le modèle déjà en place et envoie les alertes.
+La phase B réentraîne de nouveaux modèles.
+Le point clé : un nouveau modèle n'est jamais utilisé tout de suite ;
+il devient le modèle principal seulement au cycle suivant. Cela évite la fuite de données.}
+
+\slide{22}{Résultats d'entraînement (Colab)} \temps{1 min 15}
+\dire{Voici les résultats du premier entraînement de référence, réalisé sur Colab.
+Pour l'attrition, le champion est le Gradient Boosting, avec une AUC de 0,95.
+Pour le risque psychosocial, c'est le Random Forest, avec une AUC de 0,98.
+Ce sont des performances réalistes, pas parfaites, donc le modèle généralise bien.
+Pour la cible psychosociale, qui est un événement rare,
+la détection se fait par un classement relatif, par percentile, plutôt que par un seuil fixe.}
+\note{Si on vous demande : ces chiffres viennent du premier entraînement (Colab). Airflow refait cet entraînement chaque mois.}
+
+\slide{23}{MLflow \& Champion/Challenger} \temps{1 min}
+\dire{Toute la gestion des modèles est tracée dans MLflow.
+Chaque entraînement enregistre les paramètres, les métriques et le modèle, stocké dans MinIO.
+À chaque cycle, le nouveau modèle est comparé à l'ancien, et le meilleur est promu.
+J'ai même ajouté un garde-fou : un modèle trop parfait, avec une AUC supérieure à 0,99,
+est jugé suspect et écarté, car c'est souvent un signe de sur-apprentissage.}
+
+\slide{24}{CI/CD \& qualité du code (DevOps)} \temps{1 min}
+\dire{J'ai aussi mis en place une démarche DevOps avec une intégration continue sur GitHub Actions.
+À chaque modification du code, des contrôles automatiques se lancent :
+vérification de la qualité du code, tests unitaires, scan de sécurité,
+validation des performances du modèle, et construction des images Docker.
+Cela garantit un code fiable et professionnel.}
+\note{Point qui impressionne le jury : cela montre une vraie maturité d'ingénierie logicielle.}
+
+\slide{25}{Scoring \& explication — le langage RH} \temps{1 min}
+\dire{Une fois le score calculé, je le transforme pour qu'il soit utile.
+La probabilité brute est recalibrée puis classée en niveaux :
+Critique, Élevé, Modéré, Faible.
+Et surtout, pour chaque employé à risque, le système explique pourquoi,
+en listant les facteurs en langage simple, par exemple une surcharge horaire
+ou une instabilité managériale. La prédiction devient transparente.}
+
+\slide{26}{Assistant conversationnel IA} \temps{1 min}
+\dire{J'ai développé un assistant intelligent.
+L'utilisateur pose une question en langage normal,
+par exemple : combien d'employés critiques au réseau ce mois-ci ?
+Un grand modèle de langage, un LLM, traduit la question en requête SQL.
+Une étape de sécurité vérifie que la requête est bien en lecture seule,
+puis elle est exécutée et la réponse est reformulée en langage clair.
+Les RH interrogent ainsi les données sans aucune compétence technique.}
+\note{Innovation forte du projet (IA générative). Insistez sur la sécurité : lecture seule uniquement.}
+
+\slide{27}{Outils \& technologies} \temps{45 s}
+\dire{Côté technique, j'ai surtout utilisé Python et SQL.
+Pour la data et le Machine Learning : Pandas, Scikit-learn, XGBoost, LightGBM.
+Pour le MLOps : Airflow, MLflow, MinIO et Docker.
+Et pour les interfaces : Streamlit, et un LLM pour l'assistant.}
+
+% ====== PARTIE 3 ======
+\slide{28}{Tableau de bord \& alertes} \temps{45 s}
+\dire{Tous les résultats sont présentés dans un tableau de bord Streamlit,
+avec plusieurs pages : synthèse globale, employés à risque, alertes, performance des modèles.
+En complément, le système envoie des alertes e-mail automatiques :
+pour chaque cas critique, par département, et à chaque nouveau modèle,
+le tout aux couleurs de Bank of Africa.}
+
+\slide{29}{Résultats sur la population active} \temps{1 min}
+\dire{Appliquée aux 4 245 employés actifs, la plateforme a identifié
+48 cas critiques, 169 cas élevés et 352 cas modérés.
+Un résultat intéressant : le réseau est beaucoup plus exposé que le siège,
+environ 9 pour cent contre moins de 1 pour cent.
+C'est cohérent avec la littérature et aide à cibler la prévention.}
+
+\slide{30}{Difficultés \& apports du stage} \temps{1 min}
+\dire{Ce projet a comporté plusieurs défis.
+L'absence d'étiquettes, résolue par la supervision faible.
+Le fort déséquilibre, résolu par SMOTE et le scoring par percentile.
+Le risque de fuite de données, résolu par une séparation stricte.
+Sur le plan personnel, ce stage m'a permis de monter en compétence sur le MLOps complet,
+le Machine Learning sur données déséquilibrées, et l'intégration d'un LLM.}
+
+\slide{31}{Conclusion \& perspectives} \temps{1 min}
+\dire{En conclusion, j'ai transformé une approche réactive
+en une véritable démarche préventive, fondée sur les données.
+J'ai livré un pipeline complet, deux modèles performants, une plateforme industrialisée,
+et un assistant intelligent.
+Comme perspectives : ajouter une boucle de retour des RH,
+surveiller la dérive des modèles, et déployer la solution dans les autres filiales du Groupe.}
+
+\slide{32}{Merci} \temps{15 s}
+\dire{Je vous remercie pour votre attention.
+Je suis maintenant à votre disposition pour répondre à vos questions.}
+
+% ====== QUESTIONS ======
+\vspace{8pt}
+\begin{tcolorbox}[colback=grisclair,colframe=violetUIZ,title=\textbf{Questions probables du jury — réponses courtes}]
+\begin{itemize}[nosep,leftmargin=*]
+  \item \textbf{Pourquoi SMOTE ?} Pour corriger le fort déséquilibre (peu de cas positifs), uniquement sur le train.
+  \item \textbf{Pourquoi deux cibles ?} Pour ne pas confondre un départ neutre (promotion) avec une souffrance.
+  \item \textbf{Comment évitez-vous la fuite de données ?} Le modèle entraîné un mois n'est utilisé qu'au mois suivant, et SMOTE n'est appliqué qu'au train.
+  \item \textbf{Pourquoi le rappel PSY est faible au seuil ?} Parce qu'en production on n'utilise pas le seuil fixe mais un classement par percentile (top 1 \%, 5 \%...).
+  \item \textbf{Comment construisez-vous l'étiquette PSY ?} Par supervision faible : des règles fondées sur les signaux cliniques avant le départ.
+  \item \textbf{L'assistant est-il sûr ?} Oui : accès strictement en lecture seule, toute requête de modification est rejetée.
+\end{itemize}
+\end{tcolorbox}
+
+\vspace{6pt}
+\begin{center}\small\color{gray}
+Bon courage pour votre soutenance ! Répétez 2 à 3 fois à voix haute en chronométrant.
+\end{center}
+
+\end{document}

@@ -39,6 +39,33 @@ sys.path.insert(0, "/opt/airflow/dags")
 
 log = logging.getLogger(__name__)
 
+
+def _read_schedule_cron():
+    """Read user-configured day/hour from DB and build a cron expression.
+    Falls back to '0 2 1 * *' (1st of month at 02:00) if DB unreachable."""
+    try:
+        import psycopg2
+
+        conn = psycopg2.connect(
+            host=os.getenv("POSTGRES_HOST", "postgres"),
+            port=os.getenv("POSTGRES_PORT", "5432"),
+            user=os.getenv("POSTGRES_USER", "rps_user"),
+            password=os.getenv("POSTGRES_PASSWORD", "rps_secure_2024"),
+            dbname=os.getenv("POSTGRES_DB", "rps_db"),
+            connect_timeout=5,
+        )
+        with conn.cursor() as cur:
+            cur.execute("SELECT day_of_month, hour FROM pipeline_schedule_config WHERE id=1")
+            row = cur.fetchone()
+        conn.close()
+        if row:
+            day, hour = int(row[0]), int(row[1])
+            return f"0 {hour} {day} * *"
+    except Exception as e:
+        log.warning(f"[SCHEDULE] Impossible de lire la config, fallback @monthly : {e}")
+    return "0 2 1 * *"
+
+
 # ── Defaults DAG ─────────────────────────────────────────
 default_args = {
     "owner": "rps_boa",
@@ -55,7 +82,7 @@ default_args = {
 def promote_candidate(**ctx):
     from utils.db_utils import promote_candidate_to_champion
 
-    mois = ctx["ds"][:7]
+    mois = datetime.now().strftime("%Y-%m")  # mois RÉEL d'exécution (pas le logical date Airflow)
     log.info(f"[T1] Promotion candidat → champion pour cycle {mois}")
     promote_candidate_to_champion(mois)
     log.info("[T1] ✅ Promotion terminée")
@@ -67,7 +94,7 @@ def promote_candidate(**ctx):
 def extract_data(**ctx):
     from utils.db_utils import extract_master_data
 
-    mois = ctx["ds"][:7]
+    mois = datetime.now().strftime("%Y-%m")  # mois RÉEL d'exécution (pas le logical date Airflow)
     log.info(f"[T2] Extraction données pour cycle {mois}")
     df = extract_master_data(mois)
     log.info(f"[T2] ✅ {len(df)} employés extraits, {df.shape[1]} colonnes")
@@ -205,13 +232,26 @@ def send_alerts(**ctx):
         send_employee_alert(emp.to_dict(), mois, champion_name, recipients)
 
     # ── Alertes départements ───────────────────────────
-    master_path = ctx["ti"].xcom_pull(key="master_path")
-    with open(master_path, "rb") as f:
-        df_meta = pickle.load(f)
+    # Charge directement depuis la DB pour avoir matricule/unite_organisat/niveau_pole propres
+    # (évite tout conflit de colonne entre pickles preprocess et df_pred)
+    import pandas as pd
+    from utils.db_utils import get_engine
+
+    df_meta = pd.read_sql(
+        "SELECT matricule, unite_organisat, niveau_pole FROM employes",
+        get_engine(),
+    )
+    log.info(f"[T4] df_meta chargé depuis DB : {len(df_meta)} lignes, cols={list(df_meta.columns)}")
+
+    # Drop colonnes de df_pred qui pourraient causer collision avec df_meta
+    df_pred_clean = df_pred.drop(
+        columns=[c for c in ["unite_organisat", "niveau_pole"] if c in df_pred.columns],
+        errors="ignore",
+    )
 
     from models.predict import get_department_stats
 
-    dept_stats = get_department_stats(df_pred, df_meta)
+    dept_stats = get_department_stats(df_pred_clean, df_meta)
     for _, dept in dept_stats[dept_stats["pct_haut_risque"] > 5].iterrows():
         top5 = (
             df_pred[df_pred.get("unite_organisat", pd.Series()) == dept["unite_organisat"]]
@@ -370,14 +410,37 @@ def compare_and_register(**ctx):
         results = pickle.load(f)
 
     new_champions = []
+    suspect_flags = {}  # target → {"model_name": ..., "auc": ...}
+
     for target, data in results.items():
         current = get_current_champion(target)
         new_auc = data["best_metrics"]["auc_roc"]
         cur_auc = current["auc_roc"] if current else 0.0
 
-        log.info(f"[T8] {target}: nouveau={new_auc:.4f} | actuel={cur_auc:.4f}")
+        # Détection champion suspect (AUC > 0.99 = très probable overfitting)
+        cur_suspect = current is not None and cur_auc > 0.99
+        replace = (
+            current is None  # pas de champion → on enregistre
+            or new_auc > cur_auc  # nouveau strictement meilleur
+            or cur_suspect  # ancien suspect (overfitté) → on remplace
+        )
 
-        if new_auc > cur_auc or current is None:
+        if cur_suspect:
+            suspect_flags[target] = {
+                "model_name": current["model_name"],
+                "auc": cur_auc,
+            }
+            log.warning(
+                f"[T8] ⚠️  CHAMPION SUSPECT [{target}] : {current['model_name']} "
+                f"AUC={cur_auc:.4f} >= 0.99 → surapprentissage possible → remplacement forcé"
+            )
+
+        log.info(
+            f"[T8] {target}: nouveau={new_auc:.4f} | actuel={cur_auc:.4f}"
+            f"{' [SUSPECT - sera remplacé]' if cur_suspect else ''}"
+        )
+
+        if replace:
             model_reg = MODEL_NAME_ATT if target == "Attrition" else MODEL_NAME_PSY
             model_uri = register_champion(data["run_id"], model_reg)
 
@@ -394,12 +457,18 @@ def compare_and_register(**ctx):
                 "ks_stat": data["best_metrics"]["ks"],
                 "target": target,
                 "statut": "candidate",
+                "replaced_suspect": cur_suspect,
+                "old_champion": current["model_name"] if cur_suspect else None,
+                "old_auc": cur_auc if cur_suspect else None,
             }
             save_champion(champion_info)
             new_champions.append(champion_info)
             log.info(f"[T8] ✅ Nouveau candidat enregistré: {data['best_name']} " f"(sera déployé au prochain cycle)")
         else:
             log.info(f"[T8] Champion actuel maintenu ({cur_auc:.4f} >= {new_auc:.4f})")
+
+    # Transmettre les flags suspects à T9 via XCom
+    ctx["ti"].xcom_push(key="suspect_flags", value=suspect_flags)
 
     champ_path = f"/tmp/new_champions_{mois}.pkl"
     with open(champ_path, "wb") as f:
@@ -411,10 +480,25 @@ def compare_and_register(**ctx):
 # TASK 9 — Notification nouveau champion
 # ════════════════════════════════════════════════════════
 def notify_new_champion(**ctx):
-    from utils.email_utils import send_champion_alert
+    from utils.email_utils import send_champion_alert, send_suspect_alert
 
     mois = ctx["ti"].xcom_pull(key="mois_cycle")
     champ_path = ctx["ti"].xcom_pull(key="new_champions_path")
+    suspect_flags = ctx["ti"].xcom_pull(task_ids="compare_and_register", key="suspect_flags") or {}
+
+    recipients = os.getenv("ALERT_RECIPIENTS", "").split(",")
+    recipients = [r.strip() for r in recipients if r.strip()]
+
+    # ── Alerte surapprentissage (prioritaire, envoyée avant la notif champion)
+    for target, info in suspect_flags.items():
+        log.warning(f"[T9] ⚠️  Envoi alerte surapprentissage [{target}] : {info['model_name']}")
+        send_suspect_alert(
+            model_name=info["model_name"],
+            target=target,
+            auc=info["auc"],
+            mois_cycle=mois,
+            recipients=recipients,
+        )
 
     if not champ_path:
         return
@@ -424,9 +508,6 @@ def notify_new_champion(**ctx):
     if not new_champions:
         log.info("[T9] Pas de nouveau champion — skip notification")
         return
-
-    recipients = os.getenv("ALERT_RECIPIENTS", "").split(",")
-    recipients = [r.strip() for r in recipients if r.strip()]
 
     for champ in new_champions:
         send_champion_alert(champ, mois, recipients)
@@ -455,7 +536,7 @@ def signal_dashboard_update(**ctx):
 with DAG(
     dag_id="rps_boa_monthly_pipeline",
     description="Pipeline MLOps RPS BOA — Prédiction + Entraînement mensuel séparés",
-    schedule_interval="@monthly",
+    schedule_interval=_read_schedule_cron(),
     start_date=datetime(2026, 1, 1),
     catchup=False,
     default_args=default_args,

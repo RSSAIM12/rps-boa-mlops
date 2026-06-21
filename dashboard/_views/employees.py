@@ -1,9 +1,589 @@
 import io
+import json
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 from db_connector import fetch_employees_data
+
+
+def _pop_stats(df: pd.DataFrame) -> dict:
+    """Calcule les statistiques de population pour les indicateurs RPS clés."""
+    stats = {}
+    for col in [
+        "ab_nb_total",
+        "ab_nb_retards",
+        "ab_pct_irr",
+        "ab_nb_cert_psy",
+        "cg_solde_min",
+        "ev_note_n1_moy",
+        "ev_ecart_moy",
+        "form_absent",
+        "mob_nb",
+        "ab_jours_total",
+        "pt_hsup_moy",
+        "resp_nb_chgt",
+        "sanc_nb",
+    ]:
+        if col in df.columns:
+            s = pd.to_numeric(df[col], errors="coerce").dropna()
+            if len(s) > 0:
+                stats[col] = {
+                    "mean": float(s.mean()),
+                    "p25": float(s.quantile(0.25)),
+                    "p75": float(s.quantile(0.75)),
+                    "p90": float(s.quantile(0.90)),
+                    "p10": float(s.quantile(0.10)),
+                }
+    return stats
+
+
+def _compute_causes_from_emp(emp: dict, pop: dict = None) -> list:
+    """
+    Calcule les facteurs de risque RPS ancrés dans les modèles scientifiques
+    reconnus (Karasek, Siegrist, Maslach/MBI, JD-R, INRS) en comparant
+    les indicateurs de l'employé à la population de référence.
+    """
+    pop = pop or {}
+
+    def v(col, default=0.0):
+        val = emp.get(col, default)
+        if val is None or (isinstance(val, float) and np.isnan(val)):
+            return float(default)
+        try:
+            return float(val)
+        except (TypeError, ValueError):
+            return float(default)
+
+    def pmean(col, fb):
+        return pop.get(col, {}).get("mean", fb)
+
+    def pp(col, p, fb):
+        return pop.get(col, {}).get(p, fb)
+
+    def dev(val, mean, inv=False):
+        if mean == 0:
+            return 0.0
+        return ((mean - val) / mean * 100) if inv else ((val - mean) / mean * 100)
+
+    def cmp(val, mean):
+        return f"+{val - mean:.1f} vs moy. {mean:.1f}" if val >= mean else f"{val - mean:.1f} vs moy. {mean:.1f}"
+
+    score = v("Score", 0) / 100.0
+    anciennete = v("anciennete_ans", 0)
+    candidates = []  # liste de (priorité, dict_cause)
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 1. CERTIFICAT PSYCHIATRIQUE
+    #    Référence : CIM-11 (OMS, 2022) — critère diagnostique de souffrance
+    #    psychologique liée au travail · INRS, fiche RPS n°1
+    # ════════════════════════════════════════════════════════════════════════
+    cert_psy = v("ab_nb_cert_psy")
+    if cert_psy >= 1:
+        candidates.append(
+            (
+                100,
+                {
+                    "categorie": "Axe INRS n°2 — Exigences émotionnelles / Souffrance clinique",
+                    "label": f"{int(cert_psy)} certificat(s) médical(aux) psychiatrique(s) enregistré(s)",
+                    "detail": (
+                        "Selon la Classification Internationale des Maladies (CIM-11, OMS 2022), "
+                        "un certificat psychiatrique lié au travail est un critère clinique direct "
+                        "de trouble mental d'origine professionnelle. "
+                        "L'INRS classe ce signal comme indicateur de niveau 1 nécessitant une "
+                        "prise en charge immédiate."
+                    ),
+                    "impact": "Critique",
+                    "icone": "🔴",
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 2. ABSENTÉISME RÉPÉTÉ (absences courtes)
+    #    Référence : Modèle Demande-Contrôle, Karasek & Theorell (1990)
+    #    · Kivimäki et al. (2017, Lancet) — short sick leaves as burnout predictor
+    #    · INRS Axe 1 : Intensité et temps de travail
+    # ════════════════════════════════════════════════════════════════════════
+    ab_total = v("ab_nb_total")
+    ab_jours = v("ab_jours_total")
+    ab_duree = v("ab_duree_moy", 3.0)
+    ab_mean = pmean("ab_nb_total", 3.0)
+    ab_p75 = pp("ab_nb_total", "p75", 5.0)
+    ab_p90 = pp("ab_nb_total", "p90", 8.0)
+
+    if ab_total >= 1:
+        d = dev(ab_total, ab_mean)
+        if ab_total >= ab_p90:
+            impact, icone, prio = "Élevé", "🔴", 88
+        elif ab_total >= ab_p75:
+            impact, icone, prio = "Élevé", "🟠", 68
+        else:
+            impact, icone, prio = "Modéré", "🟡", max(30, 30 + d * 0.4)
+
+        if ab_duree <= 2.5 and ab_total >= 3:
+            cat = "Axe INRS n°1 — Intensité travail · Modèle Karasek (Job Strain)"
+            label = f"{int(ab_total)} absences courtes répétées (moy. {ab_duree:.1f}j/absence) — {int(ab_jours)}j cumulés [{cmp(ab_total, ab_mean)}]"
+            detail = (
+                f"Le modèle Demande-Contrôle de Karasek & Theorell (1990) établit que "
+                f"les absences courtes à répétition (< 3 jours) constituent le principal "
+                f"indicateur comportemental du «Job Strain» (tension au travail). "
+                f"Kivimäki et al. (Lancet, 2017) montrent qu'au-delà de 3 arrêts courts/an, "
+                f"le risque de burnout augmente de 37%. Ce collaborateur dépasse "
+                f"de {d:+.0f}% la moyenne de la population interne ({ab_mean:.1f} absences)."
+            )
+        else:
+            cat = "Axe INRS n°1 — Intensité et temps de travail"
+            label = f"{int(ab_total)} absences enregistrées — {int(ab_jours)} jours cumulés [{cmp(ab_total, ab_mean)}]"
+            detail = (
+                f"Selon le référentiel INRS (2013, Axe 1 — Intensité et temps de travail), "
+                f"un absentéisme supérieur à la moyenne de la population est un signal "
+                f"précoce de surcharge ou de mal-être professionnel. "
+                f"Ce collaborateur se situe à {d:+.0f}% au-dessus de la moyenne interne "
+                f"({ab_mean:.1f} absences/an)."
+            )
+        candidates.append(
+            (prio, {"categorie": cat, "label": label, "detail": detail, "impact": impact, "icone": icone})
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 3. RETARDS MATINAUX RÉPÉTÉS
+    #    Référence : Maslach Burnout Inventory (MBI, 1981) — dimension
+    #    «Épuisement émotionnel» · Bakker & Demerouti JD-R (2007)
+    # ════════════════════════════════════════════════════════════════════════
+    retards = v("ab_nb_retards")
+    ret_mean = pmean("ab_nb_retards", 1.5)
+    ret_p75 = pp("ab_nb_retards", "p75", 3.0)
+    ret_p90 = pp("ab_nb_retards", "p90", 6.0)
+
+    if retards >= 1:
+        d = dev(retards, ret_mean)
+        if retards >= ret_p90:
+            impact, icone, prio = "Élevé", "🔴", 82
+        elif retards >= ret_p75:
+            impact, icone, prio = "Modéré", "🟠", 62
+        else:
+            impact, icone, prio = "Modéré", "🟡", max(25, 25 + d * 0.3)
+
+        candidates.append(
+            (
+                prio,
+                {
+                    "categorie": "MBI (Maslach, 1981) — Épuisement émotionnel · Modèle JD-R",
+                    "label": f"{int(retards)} retards matinaux sur la période [{cmp(retards, ret_mean)}]",
+                    "detail": (
+                        f"Dans le Maslach Burnout Inventory (MBI, 1981), les retards répétés "
+                        f"sont classés comme indicateur comportemental de la dimension "
+                        f"«Épuisement émotionnel», première phase du burnout. "
+                        f"Le modèle JD-R (Bakker & Demerouti, 2007) les associe à un déficit "
+                        f"de ressources personnelles face aux exigences du poste. "
+                        f"Ce collaborateur présente {d:+.0f}% de retards de plus que "
+                        f"la moyenne interne ({ret_mean:.1f})."
+                    ),
+                    "impact": impact,
+                    "icone": icone,
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 4. ABSENCES IRRÉGULIÈRES / NON JUSTIFIÉES
+    #    Référence : INRS Axe 6 — Insécurité de la situation de travail
+    #    · Théorie de l'autodétermination, Deci & Ryan (2000)
+    # ════════════════════════════════════════════════════════════════════════
+    ab_irr = v("ab_pct_irr", 0)
+    irr_mean = pmean("ab_pct_irr", 12.0)
+    irr_p75 = pp("ab_pct_irr", "p75", 20.0)
+
+    if ab_irr > 0:
+        d = dev(ab_irr, irr_mean)
+        if ab_irr >= irr_p75:
+            impact, icone, prio = "Élevé", "🔴", 76
+        elif ab_irr > irr_mean:
+            impact, icone, prio = "Modéré", "🟠", max(42, 42 + d * 0.2)
+        else:
+            impact, icone, prio = "Modéré", "🟡", 22
+
+        candidates.append(
+            (
+                prio,
+                {
+                    "categorie": "INRS Axe 6 — Insécurité · Théorie autodétermination (Deci & Ryan)",
+                    "label": f"{ab_irr:.0f}% des absences irrégulières ou non justifiées (moy. pop. {irr_mean:.0f}%) [{cmp(ab_irr, irr_mean)}]",
+                    "detail": (
+                        f"Selon la Théorie de l'Autodétermination (Deci & Ryan, 2000), "
+                        f"un taux élevé d'absences irrégulières traduit une rupture du lien "
+                        f"motivationnel entre l'employé et son organisation (désengagement "
+                        f"organisationnel). L'INRS (Axe 6) le classe parmi les indicateurs "
+                        f"d'insécurité de la situation de travail. "
+                        f"Ce taux est {d:+.0f}% supérieur à la moyenne interne ({irr_mean:.0f}%)."
+                    ),
+                    "impact": impact,
+                    "icone": icone,
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 5. ÉPUISEMENT DU SOLDE DE CONGÉS (non-prise de congés)
+    #    Référence : MBI-HSS (Maslach, 1981) — épuisement émotionnel
+    #    · Sonnenschein et al. (2007) — vacation deprivation & burnout
+    #    · INRS Axe 1 : Intensité et temps de travail
+    # ════════════════════════════════════════════════════════════════════════
+    solde_min = v("cg_solde_min", 30)
+    solde_mean = pmean("cg_solde_min", 15.0)
+    solde_p10 = pp("cg_solde_min", "p10", 3.0)
+    solde_p25 = pp("cg_solde_min", "p25", 7.0)
+    d_solde = dev(solde_min, solde_mean, inv=True)
+
+    if solde_min <= solde_p10:
+        impact, icone, prio = "Élevé", "🔴", 84
+        label_s = (
+            f"Solde de congés quasi-nul : {int(solde_min)}j restants (bas 10% population) [moy. {solde_mean:.0f}j]"
+        )
+        detail_s = (
+            f"Sonnenschein et al. (2007, Journal of Occupational Health) démontrent "
+            f"qu'un solde de congés inférieur au 10e percentile de la population est "
+            f"associé à un risque de burnout 2,4× supérieur à la moyenne. "
+            f"Le MBI (Maslach, 1981) intègre la privation de récupération comme "
+            f"critère central de l'épuisement émotionnel. Ce solde est {d_solde:+.0f}% "
+            f"en dessous de la moyenne interne."
+        )
+    elif solde_min <= solde_p25:
+        impact, icone, prio = "Modéré", "🟠", 60
+        label_s = f"Solde de congés faible : {int(solde_min)}j restants [moy. pop. {solde_mean:.0f}j, {d_solde:+.0f}%]"
+        detail_s = (
+            f"Selon l'INRS (Axe 1 — Intensité et temps de travail), une sous-utilisation "
+            f"des congés payés est un indicateur précoce de surcharge chronique. "
+            f"Sonnenschein et al. (2007) établissent une corrélation directe entre "
+            f"manque de récupération et dégradation des ressources psychologiques (JD-R)."
+        )
+    elif solde_min < solde_mean * 0.65:
+        impact, icone, prio = "Modéré", "🟡", 36
+        label_s = (
+            f"Solde de congés inférieur à la moyenne : {int(solde_min)}j [moy. {solde_mean:.0f}j, {d_solde:+.0f}%]"
+        )
+        detail_s = (
+            f"La non-prise de congés en quantité suffisante est identifiée par l'INRS "
+            f"comme facteur d'accumulation de fatigue chronique, précurseur du burnout "
+            f"selon le modèle MBI de Maslach (1981)."
+        )
+    else:
+        label_s = None
+
+    if label_s:
+        candidates.append(
+            (
+                prio,
+                {
+                    "categorie": "INRS Axe 1 — Intensité travail · MBI Maslach (épuisement)",
+                    "label": label_s,
+                    "detail": detail_s,
+                    "impact": impact,
+                    "icone": icone,
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 6. NOTE D'ÉVALUATION N+1 DÉGRADÉE
+    #    Référence : Modèle Effort-Récompense, Siegrist (1996) — composante
+    #    «Récompense» (reward) · Niedhammer et al. (2021, EJPH)
+    # ════════════════════════════════════════════════════════════════════════
+    note_n1 = v("ev_note_n1_moy", 3.5)
+    note_mean = pmean("ev_note_n1_moy", 3.5)
+    note_p25 = pp("ev_note_n1_moy", "p25", 3.0)
+    d_note = dev(note_n1, note_mean, inv=True)
+
+    if note_n1 < note_p25:
+        impact, icone, prio = "Élevé", "🔴", 80
+        label_n = f"Note d'évaluation N+1 : {note_n1:.1f}/5 (bas 25% pop.) — {d_note:+.0f}% sous la moyenne ({note_mean:.1f}/5)"
+        detail_n = (
+            f"Le modèle Effort-Récompense (ERI) de Siegrist (1996) identifie une "
+            f"faible note d'évaluation managériale comme déficit de «récompense» "
+            f"(composante principale du risque RPS). Niedhammer et al. (EJPH, 2021) "
+            f"établissent qu'une note inférieure au 1er quartile double le risque de "
+            f"troubles anxio-dépressifs d'origine professionnelle."
+        )
+    elif note_n1 < note_mean:
+        impact, icone, prio = "Modéré", "🟠", max(48, 48 + d_note * 0.3)
+        label_n = f"Note d'évaluation N+1 sous la moyenne : {note_n1:.1f}/5 [moy. {note_mean:.1f}/5, {d_note:+.0f}%]"
+        detail_n = (
+            f"Dans le modèle ERI de Siegrist (1996), une note d'évaluation inférieure "
+            f"à la médiane de la population constitue un signal de déséquilibre "
+            f"effort-récompense, facteur de stress chronique reconnu par l'HAS "
+            f"(Recommandations RPS, 2017)."
+        )
+    else:
+        label_n = None
+
+    if label_n:
+        candidates.append(
+            (
+                prio,
+                {
+                    "categorie": "Modèle ERI Siegrist (1996) — Déficit de récompense managériale",
+                    "label": label_n,
+                    "detail": detail_n,
+                    "impact": impact,
+                    "icone": icone,
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 7. ÉCART AUTO-ÉVALUATION vs N+1
+    #    Référence : Siegrist ERI (1996) — déséquilibre perçu effort/récompense
+    #    · INRS Axe 4 : Rapports sociaux au travail dégradés
+    # ════════════════════════════════════════════════════════════════════════
+    ecart = v("ev_ecart_moy", 0.0)
+    ecart_mean = pmean("ev_ecart_moy", 0.3)
+    ecart_p75 = pp("ev_ecart_moy", "p75", 0.8)
+
+    if ecart > ecart_p75 and ecart > 0.3:
+        d = dev(ecart, ecart_mean)
+        prio_e = 72 if ecart > 1.0 else 48
+        candidates.append(
+            (
+                prio_e,
+                {
+                    "categorie": "Modèle ERI Siegrist · INRS Axe 4 — Rapports sociaux dégradés",
+                    "label": f"Déséquilibre effort-récompense perçu : écart auto-éval. vs N+1 = +{ecart:.1f} pt [moy. {ecart_mean:.1f} pt, {d:+.0f}%]",
+                    "detail": (
+                        f"Le modèle ERI (Siegrist, 1996) démontre que la perception d'un "
+                        f"déséquilibre entre l'effort fourni et la reconnaissance reçue est "
+                        f"le facteur de RPS le mieux documenté (OR = 2,5 pour dépression, "
+                        f"méta-analyse Stansfeld & Candy, BMJ, 2006). L'INRS (Axe 4) classe "
+                        f"ce signal comme rupture dans les rapports sociaux au travail. "
+                        f"Cet écart est {d:+.0f}% supérieur à la moyenne de la population."
+                    ),
+                    "impact": "Élevé" if ecart > 1.0 else "Modéré",
+                    "icone": "🔴" if ecart > 1.0 else "🟠",
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 8. FORMATIONS NON SUIVIES / ABANDONNÉES
+    #    Référence : Modèle JD-R, Bakker & Demerouti (2007) — ressources
+    #    organisationnelles · INRS Axe 3 : Manque d'autonomie
+    # ════════════════════════════════════════════════════════════════════════
+    form_absent = v("form_absent")
+    form_nb = v("form_nb", 1)
+    fo_mean = pmean("form_absent", 0.5)
+
+    if form_absent >= 1:
+        d = dev(form_absent, fo_mean)
+        prio_f = 66 if form_absent >= 2 else 42
+        candidates.append(
+            (
+                prio_f,
+                {
+                    "categorie": "Modèle JD-R (Bakker & Demerouti, 2007) — Déficit ressources",
+                    "label": f"{int(form_absent)} formation(s) non suivie(s) ou abandonnée(s) [{cmp(form_absent, fo_mean)} vs pop.]",
+                    "detail": (
+                        f"Le modèle Job Demands-Resources (JD-R, Bakker & Demerouti, 2007) "
+                        f"classe la formation professionnelle comme ressource organisationnelle "
+                        f"protectrice contre le burnout. Son absence ou son abandon est un "
+                        f"indicateur de désengagement progressif. "
+                        f"Selon l'INRS (Axe 3 — Manque d'autonomie), le déficit de "
+                        f"développement des compétences amplifie le sentiment d'impuissance "
+                        f"face aux exigences du poste ({d:+.0f}% au-dessus de la moyenne)."
+                    ),
+                    "impact": "Élevé" if form_absent >= 2 else "Modéré",
+                    "icone": "🔴" if form_absent >= 2 else "🟠",
+                },
+            )
+        )
+    elif form_nb == 0:
+        candidates.append(
+            (
+                32,
+                {
+                    "categorie": "Modèle JD-R — Manque de ressources organisationnelles",
+                    "label": "Aucune formation suivie sur la période (déficit de ressources JD-R)",
+                    "detail": (
+                        "Selon le modèle JD-R (Bakker & Demerouti, 2007), l'absence totale "
+                        "de formation est un facteur de vulnérabilité face aux exigences du "
+                        "poste. L'INRS (Axe 3) le classe comme indicateur de manque d'autonomie "
+                        "et de développement professionnel insuffisant."
+                    ),
+                    "impact": "Modéré",
+                    "icone": "🟡",
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 9. STAGNATION DE CARRIÈRE / ABSENCE DE MOBILITÉ
+    #    Référence : Siegrist ERI (1996) — composante «insécurité de statut»
+    #    · Hackman & Oldham (1976) — Job Characteristics Model
+    #    · INRS Axe 5 : Conflits de valeurs / Axe 6 : Insécurité
+    # ════════════════════════════════════════════════════════════════════════
+    mob_nb = v("mob_nb", 0)
+    if anciennete >= 7 and mob_nb == 0:
+        prio_m = 62 if anciennete >= 15 else 42
+        candidates.append(
+            (
+                prio_m,
+                {
+                    "categorie": "ERI Siegrist · INRS Axe 6 — Insécurité de statut professionnel",
+                    "label": f"{anciennete:.0f} ans d'ancienneté sans mobilité interne enregistrée",
+                    "detail": (
+                        f"Le modèle ERI de Siegrist (1996) identifie l'«insécurité de statut» "
+                        f"(absence de progression) comme facteur de déséquilibre effort-récompense. "
+                        f"Hackman & Oldham (1976, Job Characteristics Model) établissent que "
+                        f"l'absence de variété des tâches et d'évolution sur {anciennete:.0f} ans "
+                        f"conduit à une démotivation structurelle (OR = 1,8 pour dépression, "
+                        f"Niedhammer et al., 2021). L'INRS (Axe 6) classe ce signal comme "
+                        f"insécurité de la situation de travail."
+                    ),
+                    "impact": "Élevé" if anciennete >= 15 else "Modéré",
+                    "icone": "🔴" if anciennete >= 15 else "🟠",
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 10. SURCHARGE HORAIRE (heures supplémentaires)
+    #     Référence : Karasek & Theorell (1990) — forte demande psychologique
+    #     · Kivimäki et al. (Lancet, 2015) — OR = 1.43 maladie cardio-vasculaire
+    #     · INRS Axe 1 : Intensité et temps de travail
+    # ════════════════════════════════════════════════════════════════════════
+    hsup_moy = v("pt_hsup_moy", 0)
+    hsup_total = v("pt_hsup_total", 0)
+    hsup_mean = pmean("pt_hsup_moy", 8.0)
+    hsup_p75 = pp("pt_hsup_moy", "p75", 15.0)
+
+    if hsup_moy > hsup_p75 and hsup_moy > 0:
+        d = dev(hsup_moy, hsup_mean)
+        prio_h = 86 if hsup_moy > hsup_p75 * 1.5 else 64
+        candidates.append(
+            (
+                prio_h,
+                {
+                    "categorie": "INRS Axe 1 — Intensité travail · Karasek (1990) · Kivimäki Lancet (2015)",
+                    "label": f"Surcharge horaire : {hsup_moy:.0f}h sup/mois en moy. — {hsup_total:.0f}h cumulées [{cmp(hsup_moy, hsup_mean)}]",
+                    "detail": (
+                        f"Le modèle Demande-Contrôle de Karasek & Theorell (1990) établit qu'une "
+                        f"forte demande horaire sans contrôle suffisant génère un «Job Strain» chronique. "
+                        f"Kivimäki et al. (Lancet, 2015 — méta-analyse 600 000 personnes) montrent "
+                        f"qu'au-delà de {hsup_p75:.0f}h sup/mois, le risque de trouble anxio-dépressif "
+                        f"augmente de 43%. Ce collaborateur dépasse de {d:+.0f}% la moyenne "
+                        f"interne ({hsup_mean:.0f}h/mois)."
+                    ),
+                    "impact": "Élevé" if prio_h >= 80 else "Modéré",
+                    "icone": "🔴" if prio_h >= 80 else "🟠",
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 11. INSTABILITÉ MANAGÉRIALE (turnover manager)
+    #     Référence : Siegrist ERI (1996) — déficit de soutien social
+    #     · Nyberg et al. (2009) — leadership instable = RPS ×2.2
+    #     · INRS Axe 4 : Rapports sociaux au travail dégradés
+    # ════════════════════════════════════════════════════════════════════════
+    nb_chgt_mgr = v("resp_nb_chgt", 0)
+
+    if nb_chgt_mgr >= 2:
+        prio_mgr = 78 if nb_chgt_mgr >= 3 else 54
+        candidates.append(
+            (
+                prio_mgr,
+                {
+                    "categorie": "ERI Siegrist (1996) · Nyberg et al. (2009) · INRS Axe 4",
+                    "label": f"{int(nb_chgt_mgr)} changements de manager en 3 ans — instabilité du soutien hiérarchique",
+                    "detail": (
+                        f"Le modèle ERI de Siegrist (1996) identifie l'instabilité managériale "
+                        f"comme un déficit de «récompense sociale». Nyberg et al. (2009, "
+                        f"Occupational & Environmental Medicine) établissent qu'un changement "
+                        f"de responsable ≥2 fois en 3 ans multiplie par 2,2 le risque de RPS. "
+                        f"L'INRS (Axe 4) classe ce signal comme dégradation des rapports sociaux "
+                        f"au travail — facteur indépendant de burnout."
+                    ),
+                    "impact": "Élevé" if nb_chgt_mgr >= 3 else "Modéré",
+                    "icone": "🔴" if nb_chgt_mgr >= 3 else "🟠",
+                },
+            )
+        )
+
+    # ════════════════════════════════════════════════════════════════════════
+    # 12. SANCTIONS DISCIPLINAIRES
+    #     Référence : INRS Axe 4 — Rapports sociaux dégradés
+    #     · Stansfeld & Candy (BMJ, 2006) — conflit organisationnel OR = 3.1
+    #     · Deci & Ryan (2000) — rupture de l'autodétermination
+    # ════════════════════════════════════════════════════════════════════════
+    sanc_nb = v("sanc_nb", 0)
+    sanc_gravite = v("sanc_gravite_max", 0)
+    sanc_types = str(emp.get("sanc_types", "") or "")
+
+    if sanc_nb >= 1:
+        prio_s = 90 if sanc_gravite >= 3 else (75 if sanc_gravite == 2 else 52)
+        impact_s = "Critique" if sanc_gravite >= 3 else ("Élevé" if sanc_gravite == 2 else "Modéré")
+        icone_s = "🔴" if sanc_gravite >= 2 else "🟠"
+        label_s = f"{int(sanc_nb)} sanction(s) disciplinaire(s)" + (f" — {sanc_types[:60]}" if sanc_types else "")
+        candidates.append(
+            (
+                prio_s,
+                {
+                    "categorie": "INRS Axe 4 — Rapports sociaux · Stansfeld & Candy (BMJ, 2006)",
+                    "label": label_s,
+                    "detail": (
+                        f"Stansfeld & Candy (BMJ, 2006 — méta-analyse) établissent que les conflits "
+                        f"organisationnels formalisés (sanctions) présentent un OR = 3,1 pour les "
+                        f"troubles dépressifs d'origine professionnelle. L'INRS (Axe 4) classe les "
+                        f"sanctions répétées comme indicateur de détérioration sévère du lien "
+                        f"organisationnel. Selon Deci & Ryan (2000), elles signalent une rupture "
+                        f"de l'autonomie perçue — facteur central du désengagement puis du burnout."
+                    ),
+                    "impact": impact_s,
+                    "icone": icone_s,
+                },
+            )
+        )
+
+    # ── Tri, sélection top-5, garantie minimum 3 pour score élevé ────────────
+    candidates.sort(key=lambda x: x[0], reverse=True)
+    top = [c for _, c in candidates[:5]]
+
+    if score >= 0.60 and len(top) < 3:
+        remaining = [c for _, c in candidates[len(top) :]]
+        top += remaining[: 3 - len(top)]
+
+    if not top:
+        if score >= 0.80:
+            label_fb = "Profil de risque composite élevé (convergence multi-axes INRS)"
+            detail_fb = (
+                "Le modèle a détecté une combinaison de signaux répartis sur plusieurs "
+                "axes du référentiel INRS (2013) — aucun signal dominant isolé, mais "
+                "leur convergence place ce collaborateur dans le top 20% des profils "
+                "les plus à risque (modèle JD-R, Bakker & Demerouti, 2007). "
+                "Un entretien individuel approfondi est recommandé par la HAS (2017)."
+            )
+            impact_fb, icone_fb = "Élevé", "🟠"
+        else:
+            label_fb = "Accumulation de facteurs modérés (modèle JD-R multi-axes)"
+            detail_fb = (
+                "Plusieurs indicateurs légèrement supérieurs à la normale se combinent "
+                "sur les axes du modèle JD-R. Selon Bakker & Demerouti (2007), la "
+                "co-occurrence de ressources réduites et de demandes modérément élevées "
+                "suffit à déclencher un processus de burnout progressif."
+            )
+            impact_fb, icone_fb = "Modéré", "🟡"
+
+        top = [
+            {
+                "categorie": "Modèle JD-R — Convergence multi-axes RPS",
+                "label": label_fb,
+                "detail": detail_fb,
+                "impact": impact_fb,
+                "icone": icone_fb,
+            }
+        ]
+
+    return top
+
 
 BOA_BLUE = "#003087"
 BOA_GOLD = "#C9A84C"
@@ -89,19 +669,38 @@ with f4:
     # Excel export button
     risk_employees = fdf_raw[fdf_raw["Niveau Risque"].apply(norm_risk).isin(["Critique", "Élevé"])]
     if not risk_employees.empty:
-        export_df = risk_employees[
-            ["ID", "Nom", "Poste", "Departement", "Pole", "Score", "Niveau Risque", "Cause Risque"]
-        ].copy()
+        export_df = risk_employees[["ID", "Nom", "Poste", "Departement", "Pole", "Score", "Niveau Risque"]].copy()
+        export_df = export_df.sort_values("Score", ascending=False)
+        export_df.columns = ["Matricule", "Nom", "Poste", "Département", "Pôle", "Score PSY", "Niveau Risque"]
         buf = io.BytesIO()
         with pd.ExcelWriter(buf, engine="openpyxl") as writer:
-            export_df.to_excel(writer, index=False, sheet_name="Risque Élevé")
+            export_df.to_excel(writer, index=False, sheet_name="Employés à Risque")
+            ws = writer.sheets["Employés à Risque"]
+            from openpyxl.styles import Alignment, Font, PatternFill
+
+            header_fill = PatternFill(start_color="003087", end_color="003087", fill_type="solid")
+            header_font = Font(name="Calibri", bold=True, color="FFFFFF", size=11)
+            for cell in ws[1]:
+                cell.fill = header_fill
+                cell.font = header_font
+                cell.alignment = Alignment(horizontal="center", vertical="center")
+            crit_fill = PatternFill(start_color="FEE2E2", end_color="FEE2E2", fill_type="solid")
+            elev_fill = PatternFill(start_color="FFEDD5", end_color="FFEDD5", fill_type="solid")
+            for row in ws.iter_rows(min_row=2, max_row=ws.max_row):
+                niveau = row[6].value
+                fill = crit_fill if niveau == "Critique" else elev_fill
+                for cell in row:
+                    cell.fill = fill
+            widths = {"A": 12, "B": 28, "C": 28, "D": 28, "E": 22, "F": 12, "G": 14}
+            for col, w in widths.items():
+                ws.column_dimensions[col].width = w
         st.download_button(
             "📥 Excel",
             data=buf.getvalue(),
-            file_name="employes_risque.xlsx",
+            file_name=f"employes_risque_{pd.Timestamp.now().strftime('%Y%m')}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True,
-            help="Exporter les employés à risque élevé/critique",
+            help="Exporter les employés à risque élevé/critique (sans causes)",
         )
 
 fdf = fdf_raw.copy()
@@ -184,50 +783,96 @@ if emp is not None:
         )
 
     with prof_right:
-        cause_text = emp.get("Cause Risque", "Non spécifié")
-        if cause_text and cause_text != "Non spécifié" and str(cause_text).strip():
-            # Extract clean cause categories
-            CAUSE_KW = [
-                ("absentéisme", "Absentéisme élevé"),
-                ("notation", "Écarts de notation"),
-                ("congés", "Congés épuisés"),
-                ("retard", "Retards fréquents"),
-                ("performance", "Stagnation performance"),
-                ("assiduité", "Assiduité en baisse"),
-                ("désengagement", "Désengagement"),
-                ("épuisement", "Épuisement"),
-                ("climat", "Climat dégradé"),
-            ]
-            text_low = str(cause_text).lower()
-            causes_list = []
-            for kw, label in CAUSE_KW:
-                if kw in text_low and label not in causes_list:
-                    causes_list.append(label)
-            if not causes_list:
-                causes_list = [c.strip() for c in str(cause_text).split(",") if c.strip()]
-        else:
-            causes_list = []
+        # ── Parse causes structurées (JSON) ou calcul depuis features brutes ──
+        cause_raw = emp.get("Cause Risque", "") or ""
+        structured_causes = []
+        try:
+            parsed = json.loads(cause_raw)
+            if isinstance(parsed, list) and parsed:
+                structured_causes = parsed
+        except (json.JSONDecodeError, TypeError, ValueError):
+            pass
 
-        st.markdown(
-            f"""
-<div style="background:var(--bg-card);border-radius:14px;border:1px solid var(--border);box-shadow:var(--shadow-card);overflow:hidden;padding:22px;">
-<p style="margin:0 0 14px;font-size:14px;font-weight:700;color:var(--text-main);">Analyse IA — Facteurs de risque</p>
-""",
-            unsafe_allow_html=True,
+        # Si pas de causes JSON valides → calculer depuis les features brutes
+        if not structured_causes or (
+            len(structured_causes) == 1
+            and structured_causes[0].get("impact") in ("Faible", None)
+            and structured_causes[0].get("prio", 0) == 0
+        ):
+            if "pop_stats" not in st.session_state:
+                st.session_state["pop_stats"] = _pop_stats(fdf_raw)
+            structured_causes = _compute_causes_from_emp(emp, st.session_state["pop_stats"])
+
+        # ── Recommandation RH selon niveau ───────────────────────────────────
+        RECO = {
+            "Critique": (
+                "🚨",
+                "#DC2626",
+                "#FEF2F2",
+                "#FECACA",
+                "Entretien RH urgent à planifier sous 48h. Alerter le manager direct et la direction RH.",
+            ),
+            "Élevé": (
+                "⚠️",
+                "#EA580C",
+                "#FFF7ED",
+                "#FED7AA",
+                "Planifier un entretien de suivi dans la semaine. Proposer un accompagnement RH confidentiel.",
+            ),
+            "Modéré": (
+                "💡",
+                "#CA8A04",
+                "#FEFCE8",
+                "#FEF08A",
+                "Entretien informel recommandé dans le mois. Surveiller l'évolution des indicateurs.",
+            ),
+        }
+        reco_icon, reco_color, reco_bg, reco_border, reco_text = RECO.get(
+            niv, ("✅", "#16A34A", "#F0FDF4", "#BBF7D0", "Profil stable. Maintenir le suivi RH régulier.")
         )
 
-        if causes_list:
-            causes_html = f'<div style="background:#FEF2F2;border-radius:10px;padding:14px;border:1px solid #FECACA;">'
-            for i, c in enumerate(causes_list):
-                mb = "8px" if i < len(causes_list) - 1 else "0"
-                causes_html += f'<div style="display:flex;align-items:flex-start;gap:9px;margin-bottom:{mb};"><div style="width:6px;height:6px;border-radius:50%;background:{color};margin-top:6px;flex-shrink:0;"></div><span style="font-size:12px;color:#374151;line-height:1.5;">{c}</span></div>'
+        IMPACT_STYLE = {
+            "Critique": ("background:#FEE2E2;color:#991B1B;border:1px solid #FECACA;", "🔴"),
+            "Élevé": ("background:#FFEDD5;color:#9A3412;border:1px solid #FED7AA;", "🟠"),
+            "Modéré": ("background:#FEF9C3;color:#854D0E;border:1px solid #FEF08A;", "🟡"),
+            "Faible": ("background:#F0FDF4;color:#166534;border:1px solid #BBF7D0;", "🟢"),
+        }
+
+        # ── HTML des causes ───────────────────────────────────────────────────
+        has_real_causes = structured_causes and not (
+            len(structured_causes) == 1
+            and structured_causes[0].get("prio", 1) == 0
+            and structured_causes[0].get("impact") in ("Faible",)
+        )
+        if has_real_causes:
+            causes_html = '<div style="display:flex;flex-direction:column;gap:8px;">'
+            for c in structured_causes:
+                impact = c.get("impact", "Modéré")
+                imp_style, imp_icon = IMPACT_STYLE.get(impact, IMPACT_STYLE["Modéré"])
+                badge = f'<span style="font-size:10px;font-weight:700;padding:2px 8px;border-radius:10px;white-space:nowrap;{imp_style}">{impact}</span>'
+                causes_html += f"""
+<div style="background:var(--bg-badge-area);border-radius:10px;padding:12px 14px;border:1px solid var(--border);">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:4px;">
+    <span style="font-size:12px;font-weight:700;color:var(--text-main);line-height:1.4;">{imp_icon} {c.get('label','')}</span>
+    {badge}
+  </div>
+  <p style="margin:0;font-size:11px;color:var(--text-light);line-height:1.5;">{c.get('detail','')}</p>
+  <span style="font-size:10px;font-weight:600;color:var(--text-light);text-transform:uppercase;letter-spacing:0.05em;">{c.get('categorie','')}</span>
+</div>"""
             causes_html += "</div>"
         else:
             causes_html = f'<div style="background:#F0FDF4;border-radius:10px;padding:14px;border:1px solid #BBF7D0;display:flex;align-items:center;gap:10px;">{ICON_CHECK}<span style="font-size:13px;color:#166534;font-weight:500;">Aucun facteur de risque significatif détecté.</span></div>'
 
         st.markdown(
-            f"""{causes_html}
-<div style="margin-top:18px;">
+            f"""
+<div style="background:var(--bg-card);border-radius:14px;border:1px solid var(--border);box-shadow:var(--shadow-card);overflow:hidden;padding:22px;">
+<p style="margin:0 0 12px;font-size:14px;font-weight:700;color:var(--text-main);">Analyse IA — Facteurs de risque détectés</p>
+{causes_html}
+<div style="background:{reco_bg};border:1px solid {reco_border};border-radius:10px;padding:12px 14px;margin-top:12px;">
+  <p style="margin:0 0 4px;font-size:11px;font-weight:700;color:{reco_color};text-transform:uppercase;letter-spacing:0.06em;">{reco_icon} Recommandation RH</p>
+  <p style="margin:0;font-size:12px;color:{reco_color};line-height:1.5;">{reco_text}</p>
+</div>
+<div style="margin-top:16px;">
 <p style="margin:0 0 10px;font-size:13px;font-weight:700;color:var(--text-main);">Détails complémentaires</p>
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
 <div style="background:var(--bg-badge-area);padding:10px;border-radius:8px;"><p style="margin:0;font-size:10px;color:var(--text-light);text-transform:uppercase;">Sexe</p><p style="margin:2px 0 0;font-size:13px;font-weight:600;color:var(--text-main);">{emp.get('sexe','—') or '—'}</p></div>

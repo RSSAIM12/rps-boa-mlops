@@ -154,9 +154,9 @@ html, body, [data-testid="stAppViewContainer"] {
 
 /* Sidebar buttons */
 [data-testid="stSidebar"] .stButton > button {
-    background: rgba(255,255,255,0.06) !important;
-    color: rgba(255,255,255,0.6) !important;
-    border: 1px solid rgba(255,255,255,0.1) !important;
+    background: rgba(255,255,255,0.08) !important;
+    color: rgba(255,255,255,0.92) !important;
+    border: 1px solid rgba(255,255,255,0.18) !important;
     border-radius: 10px !important;
     font-size: 13px !important;
     font-weight: 600 !important;
@@ -164,11 +164,45 @@ html, body, [data-testid="stAppViewContainer"] {
     margin: 0 10px !important;
     width: calc(100% - 20px) !important;
 }
-[data-testid="stSidebar"] .stButton > button:hover {
-    background: rgba(201,168,76,0.15) !important;
-    color: white !important;
-    border-color: rgba(201,168,76,0.3) !important;
+/* Le label interne hérite bien de la couleur (corrige texte invisible) */
+[data-testid="stSidebar"] .stButton > button p,
+[data-testid="stSidebar"] .stButton > button span,
+[data-testid="stSidebar"] .stButton > button div {
+    color: inherit !important;
+}
+[data-testid="stSidebar"] .stButton > button:hover,
+[data-testid="stSidebar"] .stButton > button:focus,
+[data-testid="stSidebar"] .stButton > button:focus-visible,
+[data-testid="stSidebar"] .stButton > button:active {
+    background: rgba(201,168,76,0.18) !important;
+    color: #FFFFFF !important;
+    border-color: rgba(201,168,76,0.45) !important;
+    box-shadow: none !important;
     transform: none !important;
+}
+
+/* Bouton "Assistant IA" — CTA doré bien visible */
+[data-testid="stSidebar"] .stButton > button[kind="primary"] {
+    background: linear-gradient(135deg, #C6A350 0%, #A8863A 100%) !important;
+    color: #FFFFFF !important;
+    border: 1px solid #C6A350 !important;
+    font-weight: 700 !important;
+    box-shadow: 0 4px 12px rgba(198,163,80,0.30) !important;
+}
+[data-testid="stSidebar"] .stButton > button[kind="primary"] p,
+[data-testid="stSidebar"] .stButton > button[kind="primary"] span,
+[data-testid="stSidebar"] .stButton > button[kind="primary"] div {
+    color: #FFFFFF !important;
+}
+[data-testid="stSidebar"] .stButton > button[kind="primary"]:hover,
+[data-testid="stSidebar"] .stButton > button[kind="primary"]:focus,
+[data-testid="stSidebar"] .stButton > button[kind="primary"]:focus-visible,
+[data-testid="stSidebar"] .stButton > button[kind="primary"]:active {
+    background: linear-gradient(135deg, #D4B45E 0%, #B8954A 100%) !important;
+    color: #FFFFFF !important;
+    border-color: #D4B45E !important;
+    box-shadow: 0 6px 16px rgba(198,163,80,0.40) !important;
+    transform: translateY(-1px) !important;
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -428,6 +462,20 @@ html [data-theme="dark"] [data-testid="stMarkdownContainer"] h3,
     transform: translateY(0) !important;
 }
 
+/* Topbar notification bell — fond blanc forcé, jamais noir */
+.topbar-bell-wrapper .stButton > button {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    color: #003087 !important;
+    border: 1px solid #BFDBFE !important;
+}
+.topbar-bell-wrapper .stButton > button:hover {
+    background: #EFF6FF !important;
+    background-color: #EFF6FF !important;
+    color: #003087 !important;
+    border-color: #003087 !important;
+}
+
 /* ══════════════════════════════════════════════════════════════════════════════
    FORM INPUTS
    ══════════════════════════════════════════════════════════════════════════════ */
@@ -440,6 +488,18 @@ html [data-theme="dark"] [data-testid="stMarkdownContainer"] h3,
     font-size: 13px !important;
     padding: 10px 13px !important;
     transition: border-color 0.18s, box-shadow 0.18s !important;
+}
+/* Placeholder — black italic, visible on light input backgrounds */
+[data-testid="stTextInput"] input::placeholder,
+[data-testid="stTextArea"] textarea::placeholder,
+[data-testid="stChatInput"] textarea::placeholder,
+.stTextInput input::placeholder,
+.stTextArea textarea::placeholder {
+    color: #0F172A !important;
+    -webkit-text-fill-color: #0F172A !important;
+    opacity: 0.85 !important;
+    font-style: italic !important;
+    font-weight: 600 !important;
 }
 [data-testid="stTextInput"] input:focus,
 [data-testid="stTextArea"] textarea:focus {
@@ -650,8 +710,56 @@ hr {
 @media (max-width: 1200px) {
     .kpi-grid { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ── Tablette (768px) ─────────────────────────────────────────────────── */
+@media (max-width: 900px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr) !important; gap: 10px !important; }
+    .custom-topbar h1 { font-size: 18px !important; }
+    .stApp [data-testid="column"] { min-width: 0 !important; flex: 1 1 auto !important; }
+    [data-testid="stHorizontalBlock"] { flex-wrap: wrap !important; gap: 10px !important; }
+    .clean-card { padding: 14px 16px !important; }
+    h1, h2 { font-size: 18px !important; }
+    h3 { font-size: 15px !important; }
+}
+
+/* ── Mobile (600px) ─────────────────────────────────────────────────── */
 @media (max-width: 600px) {
-    .kpi-grid { grid-template-columns: 1fr; }
-    .custom-topbar h1 { font-size: 17px !important; }
-    .clean-card { padding: 16px 16px; }
+    .kpi-grid { grid-template-columns: 1fr !important; }
+    .custom-topbar { padding: 12px 14px !important; }
+    .custom-topbar h1 { font-size: 16px !important; letter-spacing: -0.3px !important; }
+    .custom-topbar p { font-size: 10.5px !important; }
+    .clean-card { padding: 12px 14px !important; border-radius: 12px !important; }
+    [data-testid="stMainBlockContainer"] { padding: 1rem 0.75rem !important; }
+    [data-testid="stHorizontalBlock"] { flex-direction: column !important; gap: 8px !important; }
+    [data-testid="column"] { width: 100% !important; flex: 1 1 100% !important; min-width: 100% !important; }
+    [data-testid="stMetric"] { padding: 12px !important; }
+    [data-testid="stMetricValue"] { font-size: 22px !important; }
+    [data-testid="stDataFrame"] { font-size: 11px !important; }
+    .stButton button { font-size: 12px !important; padding: 8px 10px !important; }
+    [data-testid="stTextInput"] input, [data-testid="stSelectbox"] > div > div {
+        font-size: 14px !important;
+        padding: 12px !important;
+    }
+    h1 { font-size: 17px !important; }
+    h2 { font-size: 15px !important; }
+    h3 { font-size: 14px !important; }
+    h4 { font-size: 13px !important; }
+    /* Tables scrollables horizontalement */
+    [data-testid="stDataFrame"], [data-testid="stTable"] {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+    /* Réduire icône topbar */
+    .custom-topbar > div > div:first-child {
+        width: 34px !important;
+        height: 34px !important;
+        font-size: 16px !important;
+    }
+}
+
+/* ── Smartphone très petit (380px) ──────────────────────────────────── */
+@media (max-width: 380px) {
+    .custom-topbar h1 { font-size: 14px !important; }
+    .custom-topbar p { font-size: 9.5px !important; }
+    [data-testid="stMainBlockContainer"] { padding: 0.5rem !important; }
 }

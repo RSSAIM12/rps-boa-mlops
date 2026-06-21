@@ -185,11 +185,23 @@ services:
       - ./dashboard:/app
       - ./dags:/dags
       - ./src:/src
+      - ./etl_hr:/app/etl_hr
     ports:
       - "8501:8501"
     depends_on:
       postgres:
         condition: service_healthy
+
+  # ── Ngrok permanent tunnel (free static domain, HTTPS) ────────────────
+  ngrok:
+    image: ngrok/ngrok:latest
+    container_name: rps_ngrok
+    restart: unless-stopped
+    volumes:
+      - ./ngrok/ngrok.yml:/etc/ngrok.yml:ro
+    command: start --all --config /etc/ngrok.yml
+    depends_on:
+      - dashboard
 
   # ── pgAdmin (interface web PostgreSQL) ────────────────
   pgadmin:

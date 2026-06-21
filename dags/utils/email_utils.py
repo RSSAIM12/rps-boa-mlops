@@ -2,6 +2,7 @@
 email_utils.py — Alertes email SMTP pour le pipeline RPS BOA
 """
 
+import json
 import os
 import smtplib
 from datetime import datetime
@@ -14,64 +15,113 @@ from jinja2 import Template
 TEMPLATE_EMPLOYEE = """
 <!DOCTYPE html><html><head>
 <style>
-  body{font-family:Arial,sans-serif;background:#f5f5f5;padding:20px}
-  .card{background:white;border-radius:12px;padding:24px;max-width:640px;margin:0 auto;
-        box-shadow:0 4px 16px rgba(0,0,0,0.1)}
-  .header{background:linear-gradient(135deg,#1a237e,#283593);color:white;
-           padding:20px;border-radius:8px 8px 0 0;text-align:center}
-  .badge{display:inline-block;padding:4px 14px;border-radius:20px;font-weight:bold;font-size:14px}
-  .critical{background:#ffebee;color:#c62828}
-  .high{background:#fff3e0;color:#e65100}
-  .metric{background:#f8f9fa;border-radius:8px;padding:12px;margin:8px 0}
-  .metric label{color:#666;font-size:12px;display:block}
-  .metric value{color:#1a237e;font-size:20px;font-weight:bold}
-  .footer{text-align:center;color:#999;font-size:12px;margin-top:16px}
+  body{font-family:Arial,sans-serif;background:#f0f2f5;padding:20px;margin:0}
+  .wrapper{max-width:660px;margin:0 auto}
+  .card{background:white;border-radius:14px;overflow:hidden;
+        box-shadow:0 4px 20px rgba(0,0,0,0.10)}
+  .header{background:linear-gradient(135deg,#003087,#1565C0);color:white;
+           padding:24px 28px;text-align:center}
+  .header h2{margin:0;font-size:20px;font-weight:800;letter-spacing:-0.3px}
+  .header p{margin:6px 0 0;opacity:0.75;font-size:13px}
+  .body{padding:24px 28px}
+  .emp-block{border-left:4px solid {{border_color}};padding:12px 16px;
+             background:{{level_bg}};border-radius:0 10px 10px 0;margin:16px 0}
+  .emp-block h3{margin:0 0 4px;color:#003087;font-size:17px}
+  .emp-block p{margin:0;color:#555;font-size:13px}
+  .metrics{display:table;width:100%;border-collapse:separate;border-spacing:8px;margin:16px 0}
+  .metric{display:table-cell;background:#f8fafc;border-radius:10px;
+          padding:12px 14px;text-align:center;width:50%}
+  .metric-label{color:#64748b;font-size:11px;display:block;text-transform:uppercase;
+                letter-spacing:0.05em;margin-bottom:4px}
+  .metric-value{color:#003087;font-size:22px;font-weight:800;display:block}
+  .badge{display:inline-block;padding:4px 14px;border-radius:20px;
+         font-weight:700;font-size:13px}
+  .causes-title{font-size:14px;font-weight:700;color:#1e293b;margin:20px 0 10px}
+  .cause-row{display:flex;gap:12px;align-items:flex-start;padding:12px;
+             background:#f8fafc;border-radius:10px;margin-bottom:8px;
+             border:1px solid #e2e8f0}
+  .cause-icon{font-size:16px;margin-top:1px;flex-shrink:0}
+  .cause-body{flex:1}
+  .cause-label{font-size:13px;font-weight:600;color:#1e293b;margin:0 0 2px}
+  .cause-detail{font-size:11px;color:#64748b;margin:0;line-height:1.5}
+  .cause-cat{font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;
+             letter-spacing:0.06em;margin-top:4px;display:block}
+  .impact-badge{font-size:10px;font-weight:700;padding:2px 8px;
+                border-radius:10px;white-space:nowrap;flex-shrink:0;margin-top:2px}
+  .imp-critique{background:#fee2e2;color:#991b1b}
+  .imp-eleve{background:#ffedd5;color:#9a3412}
+  .imp-modere{background:#fef9c3;color:#854d0e}
+  .imp-faible{background:#f0fdf4;color:#166534}
+  .reco-box{background:{{reco_bg}};border:1px solid {{reco_border}};
+            border-radius:10px;padding:14px 16px;margin-top:16px}
+  .reco-title{font-size:11px;font-weight:700;color:{{reco_color}};
+              text-transform:uppercase;letter-spacing:0.06em;margin:0 0 4px}
+  .reco-text{font-size:13px;color:{{reco_color}};margin:0;line-height:1.5}
+  .footer{text-align:center;color:#94a3b8;font-size:11px;
+          padding:16px;border-top:1px solid #f1f5f9;margin-top:4px}
+  .meta-line{color:#94a3b8;font-size:12px;margin-top:16px;padding-top:12px;
+             border-top:1px solid #f1f5f9}
 </style></head><body>
+<div class="wrapper">
 <div class="card">
   <div class="header">
-    <h2 style="margin:0">⚠️ Alerte RPS — Risque Psychosocial</h2>
-    <p style="margin:8px 0 0;opacity:0.8">Bank of Africa — Système RH Intelligent</p>
+    <h2>⚠️ Alerte Risque Psychosocial — RPS BOA</h2>
+    <p>Bank of Africa · Système de Détection RH Intelligent · {{mois_cycle}}</p>
   </div>
-  <div style="padding:20px">
-    <p>Bonjour,</p>
-    <p>Un employé présente un niveau de risque psychosocial <strong>{{niveau}}</strong>
-       nécessitant votre attention.</p>
+  <div class="body">
+    <p style="color:#334155;font-size:14px;margin:0 0 4px">Bonjour,</p>
+    <p style="color:#475569;font-size:13px;margin:0 0 16px">
+      Un collaborateur présente un niveau de risque psychosocial
+      <strong style="color:{{border_color}}">{{niveau}}</strong> nécessitant votre attention.
+    </p>
 
-    <div style="border-left:4px solid #c62828;padding-left:16px;margin:16px 0">
-      <h3 style="margin:0 0 8px;color:#1a237e">{{prenom}} {{nom}}</h3>
-      <p style="margin:0;color:#666">{{poste}} — {{departement}}</p>
+    <div class="emp-block">
+      <h3>{{prenom}} {{nom}}</h3>
+      <p>{{poste}} &nbsp;·&nbsp; {{departement}}</p>
     </div>
 
-    <div style="display:flex;gap:12px;flex-wrap:wrap">
-      <div class="metric" style="flex:1">
-        <label>Score Risque PSY</label>
-        <value>{{score_psy}}%</value>
+    <div class="metrics">
+      <div class="metric">
+        <span class="metric-label">Score Risque PSY</span>
+        <span class="metric-value" style="color:{{border_color}}">{{score_psy}}%</span>
       </div>
-      <div class="metric" style="flex:1">
-        <label>Score Attrition</label>
-        <value>{{score_attrition}}%</value>
-      </div>
-      <div class="metric" style="flex:1">
-        <label>Niveau de Risque</label>
-        <value><span class="badge {{badge_class}}">{{niveau}}</span></value>
+      <div class="metric">
+        <span class="metric-label">Niveau de Risque</span>
+        <span class="metric-value">
+          <span class="badge" style="background:{{level_bg}};color:{{border_color}}">{{niveau}}</span>
+        </span>
       </div>
     </div>
 
-    <h4 style="color:#1a237e">Signaux détectés :</h4>
-    <ul>
-      {% for signal in signaux %}<li>{{signal}}</li>{% endfor %}
-    </ul>
+    <p class="causes-title">Facteurs de risque identifiés par le système :</p>
+    {% for c in causes %}
+    <div class="cause-row">
+      <span class="cause-icon">{{c.icone}}</span>
+      <div class="cause-body">
+        <p class="cause-label">{{c.label}}</p>
+        <p class="cause-detail">{{c.detail}}</p>
+        <span class="cause-cat">{{c.categorie}}</span>
+      </div>
+      <span class="impact-badge imp-{{c.impact_class}}">{{c.impact}}</span>
+    </div>
+    {% endfor %}
 
-    <div style="background:#e8eaf6;border-radius:8px;padding:16px;margin-top:16px">
-      <strong>Action recommandée :</strong> {{action}}
+    <div class="reco-box">
+      <p class="reco-title">{{reco_icon}} Action recommandée</p>
+      <p class="reco-text">{{action}}</p>
     </div>
 
-    <p style="color:#666;font-size:13px;margin-top:16px">
-      Cycle de prédiction : <strong>{{mois_cycle}}</strong> |
-      Modèle : <strong>{{model_name}}</strong>
+    <p class="meta-line">
+      Cycle : <strong>{{mois_cycle}}</strong> &nbsp;|&nbsp;
+      Modèle : <strong>{{model_name}}</strong> &nbsp;|&nbsp;
+      Généré le : <strong>{{date_generation}}</strong>
     </p>
   </div>
-  <div class="footer">RPS BOA Alert System — Bank of Africa © {{annee}}</div>
+  <div class="footer">
+    RPS BOA Alert System — Bank of Africa © {{annee}}<br>
+    <em>Ce message est confidentiel et destiné exclusivement aux équipes RH autorisées.</em>
+  </div>
+</div>
 </div>
 </body></html>
 """
@@ -188,29 +238,77 @@ def _send(to_list: list, subject: str, html_body: str):
         print(f"[EMAIL] Sujet : {subject}")
 
 
+def _parse_causes_email(cause_raw: str) -> list:
+    """Parse les causes JSON et prépare les données pour le template email."""
+    IMPACT_CLASS = {
+        "Critique": "critique",
+        "Élevé": "eleve",
+        "Modéré": "modere",
+        "Faible": "faible",
+    }
+    try:
+        causes = json.loads(cause_raw) if cause_raw else []
+        if not isinstance(causes, list):
+            raise ValueError
+        result = []
+        for c in causes:
+            if c.get("impact") == "Faible" and c.get("prio", 0) == 0:
+                continue  # skip profil stable
+            result.append(
+                {
+                    "icone": c.get("icone", "🟠"),
+                    "label": c.get("label", ""),
+                    "detail": c.get("detail", ""),
+                    "categorie": c.get("categorie", ""),
+                    "impact": c.get("impact", "Modéré"),
+                    "impact_class": IMPACT_CLASS.get(c.get("impact", "Modéré"), "modere"),
+                }
+            )
+        return result or [
+            {
+                "icone": "🟡",
+                "label": "Score de risque composite élevé",
+                "detail": "Plusieurs indicateurs modérés convergents détectés par le modèle",
+                "categorie": "Analyse globale",
+                "impact": "Modéré",
+                "impact_class": "modere",
+            }
+        ]
+    except (json.JSONDecodeError, ValueError, TypeError):
+        return [
+            {
+                "icone": "🟠",
+                "label": cause_raw[:120] if cause_raw else "Risque détecté",
+                "detail": "",
+                "categorie": "Analyse ML",
+                "impact": "Modéré",
+                "impact_class": "modere",
+            }
+        ]
+
+
 def send_employee_alert(employee: dict, mois_cycle: str, model_name: str, recipients: list):
     score_psy = round(employee["score_psy"] * 100, 1)
     score_att = round(employee["score_attrition"] * 100, 1)
     niveau = employee["niveau_risque"]
-    badge_class = "critical" if niveau == "Critique" else "high"
 
-    signaux = []
-    if employee.get("ab_nb_cert_psy", 0) > 0:
-        signaux.append(f"{int(employee['ab_nb_cert_psy'])} certificat(s) psychiatrique(s) détecté(s)")
-    if employee.get("ab_nb_retards", 0) > 5:
-        signaux.append(f"{int(employee['ab_nb_retards'])} retards cumulés")
-    if employee.get("ev_note_n1_moy", 5) < 3:
-        signaux.append(f"Note N+1 basse : {employee['ev_note_n1_moy']:.1f}/5")
-    if employee.get("cg_solde_min", 20) < 5:
-        signaux.append(f"Solde congé minimal : {int(employee['cg_solde_min'])} jours")
-    if not signaux:
-        signaux.append("Score de risque composite élevé")
-
-    action = (
-        "Entretien RH urgent requis dans les 48h"
-        if niveau == "Critique"
-        else "Planifier un entretien de suivi dans la semaine"
+    # Palette couleur par niveau
+    NIVEAU_STYLE = {
+        "Critique": ("#DC2626", "#FEF2F2", "#FECACA", "#FEF2F2", "#FECACA", "#DC2626", "🚨"),
+        "Élevé": ("#EA580C", "#FFF7ED", "#FED7AA", "#FFF7ED", "#FED7AA", "#EA580C", "⚠️"),
+        "Modéré": ("#CA8A04", "#FEFCE8", "#FEF08A", "#FEFCE8", "#FEF08A", "#CA8A04", "💡"),
+    }
+    border_color, level_bg, _, reco_bg, reco_border, reco_color, reco_icon = NIVEAU_STYLE.get(
+        niveau, ("#16A34A", "#F0FDF4", "#BBF7D0", "#F0FDF4", "#BBF7D0", "#16A34A", "✅")
     )
+
+    action = {
+        "Critique": "Entretien RH urgent à planifier sous 48h. Alerter le manager direct et la direction RH.",
+        "Élevé": "Planifier un entretien de suivi dans la semaine. Proposer un accompagnement confidentiel.",
+        "Modéré": "Entretien informel recommandé dans le mois. Surveiller l'évolution des indicateurs.",
+    }.get(niveau, "Maintenir le suivi RH régulier.")
+
+    causes = _parse_causes_email(employee.get("cause_risque", ""))
 
     html = Template(TEMPLATE_EMPLOYEE).render(
         prenom=employee.get("prenom", ""),
@@ -220,11 +318,17 @@ def send_employee_alert(employee: dict, mois_cycle: str, model_name: str, recipi
         score_psy=score_psy,
         score_attrition=score_att,
         niveau=niveau,
-        badge_class=badge_class,
-        signaux=signaux,
+        border_color=border_color,
+        level_bg=level_bg,
+        reco_bg=reco_bg,
+        reco_border=reco_border,
+        reco_color=reco_color,
+        reco_icon=reco_icon,
+        causes=causes,
         action=action,
         mois_cycle=mois_cycle,
         model_name=model_name,
+        date_generation=datetime.now().strftime("%d/%m/%Y %H:%M"),
         annee=datetime.now().year,
     )
     subject = f"⚠️ Alerte RPS {niveau} — {employee.get('prenom','')} {employee.get('nom_naissance','')} [{mois_cycle}]"
@@ -243,6 +347,84 @@ def send_dept_alert(dept_stats: dict, top_employes: list, mois_cycle: str, recip
         annee=datetime.now().year,
     )
     subject = f"📊 Alerte Département RPS — {dept_stats['unite_organisat']} [{mois_cycle}]"
+    _send(recipients, subject, html)
+
+
+def send_suspect_alert(model_name: str, target: str, auc: float, mois_cycle: str, recipients: list):
+    """Alerte envoyée quand le champion actuel a AUC >= 0.99 (surapprentissage probable)."""
+    TEMPLATE_SUSPECT = """
+    <!DOCTYPE html><html><head>
+    <style>
+      body{font-family:Arial,sans-serif;background:#fff8f0;padding:20px}
+      .card{background:white;border-radius:12px;max-width:600px;margin:0 auto;
+            box-shadow:0 4px 16px rgba(0,0,0,0.1);overflow:hidden}
+      .header{background:linear-gradient(135deg,#b45309,#d97706);color:white;
+              padding:20px 24px;text-align:center}
+      .header h2{margin:0;font-size:19px}
+      .header p{margin:6px 0 0;opacity:0.8;font-size:13px}
+      .body{padding:24px 28px}
+      .metric{background:#fef3c7;border-radius:8px;padding:12px 16px;
+              margin:8px 0;display:flex;justify-content:space-between;align-items:center}
+      .metric span{color:#92400e;font-size:13px}
+      .metric strong{color:#b45309;font-size:15px}
+      .warning-box{background:#fef3c7;border:2px solid #f59e0b;border-radius:10px;
+                   padding:14px 16px;margin-top:16px}
+      .warning-title{color:#b45309;font-weight:700;font-size:13px;margin:0 0 6px}
+      .warning-text{color:#92400e;font-size:13px;margin:0;line-height:1.6}
+      .action-box{background:#fff7ed;border:1px solid #fed7aa;border-radius:10px;
+                  padding:14px 16px;margin-top:12px}
+      .footer{text-align:center;color:#999;font-size:11px;padding:14px;
+              border-top:1px solid #f1f5f9}
+    </style></head><body>
+    <div class="card">
+      <div class="header">
+        <h2>⚠️ Champion ML Suspect — Surapprentissage Détecté</h2>
+        <p>Bank of Africa · RPS MLOps System · {{mois_cycle}}</p>
+      </div>
+      <div class="body">
+        <p style="color:#334155;font-size:14px;margin:0 0 16px">
+          Le modèle champion actuellement en production présente une performance
+          <strong>anormalement élevée</strong>, symptomatique d'un surapprentissage.
+          Il sera automatiquement remplacé au prochain cycle.
+        </p>
+        <div class="metric"><span>Modèle concerné</span><strong>{{model_name}}</strong></div>
+        <div class="metric"><span>Cible</span><strong>{{target}}</strong></div>
+        <div class="metric"><span>AUC-ROC mesuré</span>
+          <strong style="color:#dc2626">{{auc}} > 0.99 ⚠️</strong></div>
+        <div class="metric"><span>Cycle détection</span><strong>{{mois_cycle}}</strong></div>
+
+        <div class="warning-box">
+          <p class="warning-title">🔍 Pourquoi est-ce problématique ?</p>
+          <p class="warning-text">
+            Une AUC de 0,99 ou supérieure sur le jeu de test suggère que le modèle a
+            mémorisé les données d'entraînement plutôt que d'apprendre des patterns
+            généralisables. Cela peut conduire à des prédictions peu fiables sur de
+            nouvelles données en production.
+          </p>
+        </div>
+
+        <div class="action-box">
+          <p class="warning-title">✅ Action automatique prise</p>
+          <p class="warning-text">
+            Le système a déclenché un remplacement forcé du champion. Un nouveau modèle
+            candidat (AUC inférieure à 0,99) sera promu au prochain cycle mensuel.
+            Aucune action manuelle n'est requise, mais une vérification dans l'interface
+            MLflow est recommandée.
+          </p>
+        </div>
+      </div>
+      <div class="footer">RPS BOA MLOps System — Bank of Africa © {{annee}}</div>
+    </div>
+    </body></html>
+    """
+    html = Template(TEMPLATE_SUSPECT).render(
+        model_name=model_name,
+        target=target,
+        auc=round(auc, 4),
+        mois_cycle=mois_cycle,
+        annee=datetime.now().year,
+    )
+    subject = f"⚠️ Champion ML Suspect (AUC={auc:.4f}) — {model_name} [{mois_cycle}]"
     _send(recipients, subject, html)
 
 

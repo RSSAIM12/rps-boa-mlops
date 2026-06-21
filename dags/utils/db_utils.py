@@ -2,6 +2,7 @@
 db_utils.py — Connexions et requêtes PostgreSQL pour le pipeline RPS BOA
 """
 
+import logging
 import os
 from datetime import datetime
 
@@ -9,6 +10,8 @@ import pandas as pd
 import psycopg2
 from psycopg2.extras import RealDictCursor
 from sqlalchemy import create_engine, text
+
+log = logging.getLogger(__name__)
 
 
 def get_pg_conn():
@@ -201,6 +204,16 @@ def save_predictions(df_pred: pd.DataFrame, mois_cycle: str, model_name: str, ru
 
 def save_champion(champion_info: dict):
     """Enregistre le champion candidat (déployé au prochain cycle)."""
+    # Fix défensif : garantir un target non-null (évite des entrées "None" en DB)
+    if not champion_info.get("target"):
+        # Inférence depuis le nom du modèle ou défaut "Attrition"
+        name = (champion_info.get("model_name") or "").lower()
+        champion_info["target"] = "Attrition_PSY" if "psy" in name else "Attrition"
+        log.warning(
+            f"save_champion: target vide → défaut '{champion_info['target']}' "
+            f"(model={champion_info.get('model_name')})"
+        )
+
     conn = get_pg_conn()
     try:
         with conn.cursor() as cur:

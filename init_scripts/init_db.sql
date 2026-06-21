@@ -86,7 +86,8 @@ CREATE TABLE IF NOT EXISTS evaluations (
     potentiel             VARCHAR(20),
     souhait_moyen_terme   VARCHAR(100),
     ecart_auto_n1         NUMERIC(4,2),
-    created_at            TIMESTAMP DEFAULT NOW()
+    created_at            TIMESTAMP DEFAULT NOW(),
+    CONSTRAINT uq_evaluations_mat_annee UNIQUE (matricule, annee)
 );
 
 -- ──────────────────────────────────────────────────────────
@@ -98,7 +99,8 @@ CREATE TABLE IF NOT EXISTS conges (
     annee                 INTEGER,
     droits_restants_n     INTEGER,
     total_solde           INTEGER,
-    created_at            TIMESTAMP DEFAULT NOW()
+    created_at            TIMESTAMP DEFAULT NOW(),
+    CONSTRAINT uq_conges_mat_annee UNIQUE (matricule, annee)
 );
 
 -- ──────────────────────────────────────────────────────────
@@ -289,3 +291,51 @@ ORDER BY score_psy_moy DESC;
 COMMENT ON TABLE employes IS 'Table principale employés BOA (6000 enregistrements)';
 COMMENT ON TABLE predictions IS 'Prédictions mensuelles — générées avec le modèle champion AVANT entraînement';
 COMMENT ON TABLE model_champions IS 'Historique des champions — nouveau champion déployé au cycle suivant';
+
+-- ──────────────────────────────────────────────────────────
+-- TABLE POINTAGE (heures supplémentaires)
+-- Référence : Karasek & Theorell (1990) — Axe 1 INRS
+-- ──────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS pointage (
+    id                    SERIAL PRIMARY KEY,
+    matricule             VARCHAR(20) REFERENCES employes(matricule) ON DELETE CASCADE,
+    annee                 INTEGER,
+    mois                  INTEGER CHECK (mois BETWEEN 1 AND 12),
+    nb_heures_sup         NUMERIC(5,1) DEFAULT 0,
+    nb_jours_travailles   INTEGER DEFAULT 22,
+    created_at            TIMESTAMP DEFAULT NOW(),
+    CONSTRAINT uq_pointage_mat_annee_mois UNIQUE (matricule, annee, mois)
+);
+CREATE INDEX IF NOT EXISTS idx_pointage_mat  ON pointage(matricule);
+CREATE INDEX IF NOT EXISTS idx_pointage_year ON pointage(annee);
+
+-- ──────────────────────────────────────────────────────────
+-- TABLE HISTORIQUE RESPONSABLE (turnover manager)
+-- Référence : Siegrist ERI (1996) — instabilité managériale
+-- ──────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS historique_responsable (
+    id                    SERIAL PRIMARY KEY,
+    matricule             VARCHAR(20) REFERENCES employes(matricule) ON DELETE CASCADE,
+    responsable_matricule VARCHAR(20),
+    date_debut            DATE NOT NULL,
+    date_fin              DATE,
+    created_at            TIMESTAMP DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_histresp_mat ON historique_responsable(matricule);
+
+-- ──────────────────────────────────────────────────────────
+-- TABLE SANCTIONS (conflits disciplinaires)
+-- Référence : INRS Axe 4 — Rapports sociaux dégradés
+-- ──────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS sanctions (
+    id                    SERIAL PRIMARY KEY,
+    matricule             VARCHAR(20) REFERENCES employes(matricule) ON DELETE CASCADE,
+    type_sanction         VARCHAR(50),   -- Avertissement | Blâme | Mise à pied | Rappel à l'ordre
+    date_sanction         DATE,
+    motif                 TEXT,
+    gravite               INTEGER DEFAULT 1 CHECK (gravite BETWEEN 1 AND 3),
+    annee                 INTEGER,
+    created_at            TIMESTAMP DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_sanctions_mat  ON sanctions(matricule);
+CREATE INDEX IF NOT EXISTS idx_sanctions_year ON sanctions(annee);

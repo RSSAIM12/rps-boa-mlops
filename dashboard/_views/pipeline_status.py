@@ -1,9 +1,112 @@
 import pandas as pd
 import streamlit as st
-from db_connector import fetch_pipeline_runs
+from db_connector import _ensure_conn, fetch_pipeline_runs
 
 # ── Palette ────────────────────────────────────────────────────────────────────
 BOA_BLUE = "#003087"
+
+
+# ── Pipeline schedule config (read/write) ─────────────────────────────────────
+def _get_schedule_config():
+    conn = _ensure_conn()
+    if conn is None:
+        return {"day_of_month": 1, "hour": 2, "updated_at": None}
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT day_of_month, hour, updated_at, updated_by FROM pipeline_schedule_config WHERE id=1")
+            row = cur.fetchone()
+        if row:
+            return {"day_of_month": row[0], "hour": row[1], "updated_at": row[2], "updated_by": row[3]}
+    except Exception as e:
+        print(f"[pipeline_status] read schedule error: {e}")
+    return {"day_of_month": 1, "hour": 2, "updated_at": None, "updated_by": "—"}
+
+
+def _save_schedule_config(day, hour, user="dashboard"):
+    conn = _ensure_conn()
+    if conn is None:
+        return False
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE pipeline_schedule_config SET day_of_month=%s, hour=%s, updated_at=NOW(), updated_by=%s WHERE id=1",
+                (int(day), int(hour), user),
+            )
+        return True
+    except Exception as e:
+        print(f"[pipeline_status] save schedule error: {e}")
+        return False
+
+
+cfg = _get_schedule_config()
+
+st.markdown(
+    f"""
+<div style="background:#FFFFFF;border:1px solid #BFDBFE;border-radius:14px;padding:16px 20px;margin-bottom:18px;">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+<div>
+<p style="margin:0 0 4px;font-size:14px;font-weight:700;color:#0F172A;">⚙️ Programmation du pipeline mensuel</p>
+<p style="margin:0;font-size:12px;color:#475569;">
+Prochaine exécution automatique : <strong style="color:{BOA_BLUE};">le {cfg['day_of_month']} de chaque mois à {cfg['hour']:02d}:00</strong>
+</p>
+</div>
+<span style="font-size:11px;color:#64748B;">Dernière modification : {cfg['updated_at'].strftime('%d/%m/%Y %H:%M') if cfg['updated_at'] else '—'} par {cfg['updated_by']}</span>
+</div>
+</div>
+""",
+    unsafe_allow_html=True,
+)
+
+with st.expander("📅 Modifier la programmation", expanded=False):
+    col_day, col_hour, col_btn = st.columns([2, 2, 1])
+    with col_day:
+        new_day = st.selectbox(
+            "Jour du mois",
+            options=list(range(1, 29)),
+            index=cfg["day_of_month"] - 1,
+            help="Jour d'exécution (1 à 28 pour éviter les mois courts)",
+            key="sched_day",
+        )
+    with col_hour:
+        new_hour = st.selectbox(
+            "Heure (UTC)",
+            options=list(range(0, 24)),
+            index=cfg["hour"],
+            format_func=lambda h: f"{h:02d}:00",
+            help="Heure d'exécution en UTC",
+            key="sched_hour",
+        )
+    with col_btn:
+        st.markdown("<br>", unsafe_allow_html=True)
+        if st.button("💾 Enregistrer", use_container_width=True, type="primary"):
+            if _save_schedule_config(new_day, new_hour):
+                st.session_state["_sched_saved"] = (new_day, new_hour)
+                st.rerun()
+            else:
+                st.error("❌ Erreur lors de l'enregistrement.")
+
+if "_sched_saved" in st.session_state:
+    saved_day, saved_hour = st.session_state.pop("_sched_saved")
+    st.toast(
+        f"✅ Programmation enregistrée avec succès : le {saved_day} de chaque mois à {saved_hour:02d}:00 UTC", icon="✅"
+    )
+    st.markdown(
+        f"""
+<div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:12px;padding:14px 18px;margin-bottom:14px;
+            display:flex;align-items:center;gap:12px;">
+<div style="width:34px;height:34px;border-radius:50%;background:#16A34A;display:flex;align-items:center;
+            justify-content:center;color:white;font-size:18px;font-weight:700;flex-shrink:0;">✓</div>
+<div>
+<p style="margin:0;font-size:14px;font-weight:700;color:#15803D;">Programmation enregistrée avec succès</p>
+<p style="margin:2px 0 0;font-size:12px;color:#166534;">
+Le pipeline s'exécutera désormais le <strong>{saved_day}</strong> de chaque mois à <strong>{saved_hour:02d}:00 UTC</strong>.
+Airflow rechargera la configuration dans ~30 secondes.
+</p>
+</div>
+</div>
+""",
+        unsafe_allow_html=True,
+    )
 
 # ── SVG Icons ──────────────────────────────────────────────────────────────────
 ICON_REFRESH = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>'
@@ -131,12 +234,15 @@ for i, (_, r) in enumerate(df_runs.iterrows()):
 
     # Duration calculation
     finished = r.get("finished_at", None)
-    if started and finished and hasattr(started, "timestamp") and hasattr(finished, "timestamp"):
-        dur_secs = (finished - started).total_seconds()
-        dur_min = int(dur_secs // 60)
-        dur_sec = int(dur_secs % 60)
-        dur_str = f"{dur_min}m {dur_sec:02d}s"
-    else:
+    dur_str = ""
+    try:
+        if started and finished and hasattr(started, "timestamp") and hasattr(finished, "timestamp"):
+            dur_secs = (finished - started).total_seconds()
+            if dur_secs is not None and dur_secs == dur_secs:  # NaN check
+                dur_min = int(dur_secs // 60)
+                dur_sec = int(dur_secs % 60)
+                dur_str = f"{dur_min}m {dur_sec:02d}s"
+    except Exception:
         dur_str = ""
 
     dur_badge = (

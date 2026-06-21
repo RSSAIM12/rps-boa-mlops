@@ -2,7 +2,11 @@
   "permissions": {
     "allow": [
       "Bash(docker-compose up *)",
-      "Bash(docker restart *)"
+      "Bash(docker restart *)",
+      "Bash(python -c \"from etl_hr.mapping import SHEET_MAPPINGS; print\\('OK -', len\\(SHEET_MAPPINGS\\), 'sheets'\\)\")",
+      "Bash(python -c \"from etl_hr import db; print\\('Import OK'\\); print\\('URI builder OK'\\)\")",
+      "Bash(python -m etl_hr.main --help)",
+      "Bash(python -m etl_hr.main load --help)"
     ]
   }
 }

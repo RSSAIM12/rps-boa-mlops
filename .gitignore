@@ -151,3 +151,25 @@ fix_*.py
 *_dump.txt
 model_inspection.txt
 airflow_states*.txt
+
+# ═══════════════════════════════════════════════════════════
+# Données HR sensibles — NE JAMAIS pousser (RGPD / vie privée)
+# ═══════════════════════════════════════════════════════════
+*.xlsx
+HR_*.xlsx
+
+# ═══════════════════════════════════════════════════════════
+# Livrables binaires volumineux — gardés en local uniquement
+# ═══════════════════════════════════════════════════════════
+*.pptx
+*.pdf
+*.ipynb
+*.lock
+
+# Logs de compilation LaTeX temporaires
+c1.txt
+c2.txt
+compile_log*.txt
+
+# Tunnel ngrok (contient un authtoken secret)
+ngrok/

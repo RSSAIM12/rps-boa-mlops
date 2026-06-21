@@ -1,0 +1,234 @@
+classDiagram
+    direction LR
+
+    class employes {
+        +VARCHAR matricule PK
+        VARCHAR nom_naissance
+        VARCHAR prenom
+        CHAR sexe
+        DATE date_naissance
+        VARCHAR situation_familiale
+        INTEGER nb_enfants
+        VARCHAR niveau_etudes
+        VARCHAR identifiant_emploi
+        VARCHAR poste
+        VARCHAR unite_organisat
+        VARCHAR niveau_pole
+        VARCHAR niveau_direction
+        VARCHAR id_departement
+        VARCHAR hier_pole
+        VARCHAR hier_direction
+        VARCHAR hier_departement
+        VARCHAR hier_division
+        VARCHAR hier_service
+        VARCHAR hier_type_uo
+        VARCHAR hier_reseau_siege
+        VARCHAR ville_residence
+        VARCHAR type_contrat
+        VARCHAR qualification
+        VARCHAR classification
+        INTEGER echelon
+        DATE date_entree
+        NUMERIC anciennete_ans
+        INTEGER salaire_brut_mad
+        DATE date_sortie_adm
+        VARCHAR mot_situation_sortie
+        INTEGER attrition
+        INTEGER attrition_psy
+        INTEGER annee_depart
+        TIMESTAMP created_at
+        TIMESTAMP updated_at
+    }
+
+    class absences {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        DATE date_debut
+        DATE date_fin
+        VARCHAR motif_absence
+        VARCHAR motif_code
+        INTEGER nombre_jours
+        VARCHAR type_justificatif
+        INTEGER retard_matin
+        INTEGER nb_retards_mois
+        INTEGER cert_psy
+        INTEGER annee
+        VARCHAR unite_organisat
+        VARCHAR identifiant_emploi
+        TIMESTAMP created_at
+    }
+
+    class evaluations {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        INTEGER annee
+        NUMERIC auto_evaluation
+        NUMERIC note_n1
+        NUMERIC note_n2
+        VARCHAR potentiel
+        VARCHAR souhait_moyen_terme
+        NUMERIC ecart_auto_n1
+        TIMESTAMP created_at
+    }
+
+    class conges {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        INTEGER annee
+        INTEGER droits_restants_n
+        INTEGER total_solde
+        TIMESTAMP created_at
+    }
+
+    class formations {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        VARCHAR titre
+        VARCHAR categorie
+        DATE date_debut
+        DATE date_fin
+        VARCHAR statut
+        INTEGER heures
+        TIMESTAMP created_at
+    }
+
+    class missions {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        DATE date_debut
+        DATE date_fin
+        VARCHAR lieu_mission
+        VARCHAR nature_mission
+        INTEGER montant_total
+        TIMESTAMP created_at
+    }
+
+    class mobilites {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        DATE date_debut
+        VARCHAR poste_dest
+        VARCHAR unite_dest
+        TIMESTAMP created_at
+    }
+
+    class diplomes {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        VARCHAR niveau
+        VARCHAR diplome
+        VARCHAR specialite
+        VARCHAR etablissement
+        DATE date_obtention
+        TIMESTAMP created_at
+    }
+
+    class predictions {
+        +SERIAL id PK
+        DATE run_date
+        VARCHAR mois_cycle
+        VARCHAR matricule FK
+        NUMERIC score_attrition
+        NUMERIC score_psy
+        INTEGER prediction_attrition
+        INTEGER prediction_psy
+        VARCHAR niveau_risque
+        TEXT cause_risque
+        VARCHAR hier_pole
+        VARCHAR hier_direction
+        VARCHAR hier_departement
+        VARCHAR hier_division
+        VARCHAR hier_service
+        VARCHAR hier_type_uo
+        VARCHAR model_champion
+        VARCHAR mlflow_run_id
+        TIMESTAMP created_at
+    }
+
+    class pointage {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        INTEGER annee
+        INTEGER mois
+        NUMERIC nb_heures_sup
+        INTEGER nb_jours_travailles
+        TIMESTAMP created_at
+    }
+
+    class historique_responsable {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        VARCHAR responsable_matricule
+        DATE date_debut
+        DATE date_fin
+        TIMESTAMP created_at
+    }
+
+    class sanctions {
+        +SERIAL id PK
+        VARCHAR matricule FK
+        VARCHAR type_sanction
+        DATE date_sanction
+        TEXT motif
+        INTEGER gravite
+        INTEGER annee
+        TIMESTAMP created_at
+    }
+
+    class model_champions {
+        +SERIAL id PK
+        VARCHAR mois_cycle
+        VARCHAR model_name
+        VARCHAR mlflow_run_id
+        VARCHAR mlflow_model_uri
+        NUMERIC auc_roc
+        NUMERIC f1_score
+        NUMERIC recall
+        NUMERIC precision
+        NUMERIC mcc
+        NUMERIC ks_stat
+        VARCHAR target
+        VARCHAR statut
+        TIMESTAMP deployed_at
+        TIMESTAMP created_at
+    }
+
+    class alerts_log {
+        +SERIAL id PK
+        VARCHAR mois_cycle
+        VARCHAR alert_type
+        VARCHAR matricule
+        VARCHAR departement
+        NUMERIC score_risque
+        VARCHAR niveau_risque
+        VARCHAR recipient
+        TIMESTAMP sent_at
+        VARCHAR status
+    }
+
+    class pipeline_runs {
+        +SERIAL id PK
+        VARCHAR mois_cycle
+        VARCHAR phase
+        VARCHAR status
+        INTEGER n_employees
+        INTEGER n_high_risk
+        VARCHAR champion_before
+        VARCHAR champion_after
+        BOOLEAN champion_improved
+        TIMESTAMP started_at
+        TIMESTAMP finished_at
+        TEXT error_message
+    }
+
+    employes "1" --> "0..*" absences : matricule
+    employes "1" --> "0..*" evaluations : matricule
+    employes "1" --> "0..*" conges : matricule
+    employes "1" --> "0..*" formations : matricule
+    employes "1" --> "0..*" missions : matricule
+    employes "1" --> "0..*" mobilites : matricule
+    employes "1" --> "0..*" diplomes : matricule
+    employes "1" --> "0..*" predictions : matricule
+    employes "1" --> "0..*" pointage : matricule
+    employes "1" --> "0..*" historique_responsable : matricule
+    employes "1" --> "0..*" sanctions : matricule
